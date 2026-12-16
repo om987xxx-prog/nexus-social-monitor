@@ -1,0 +1,6 @@
+{
+  "name": "NEXUS",
+  "description": "NEXUS (Nurturing Empathy, eXpression, Understanding & Support) — child-friendly digital safety, message checking, supportive rewriting, and emotional-support app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

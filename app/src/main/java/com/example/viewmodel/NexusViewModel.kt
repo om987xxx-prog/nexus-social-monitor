@@ -1,0 +1,672 @@
+package com.example.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.ai.AiConfig
+import com.example.ai.ChatMessage
+import com.example.ai.CheckResult
+import com.example.ai.LearnAiExplanation
+import com.example.ai.NexusAiService
+import com.example.ai.QuizQuestion
+import com.example.ai.RewriteResult
+import com.example.ai.RewriteStyle
+import com.example.data.AppPreferences
+import com.example.data.LearningTopic
+import com.example.data.NetworkMonitor
+import com.example.data.OfflineLearningBank
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+enum class NexusTab(val label: String) {
+    CHECK("Check"),
+    REWRITE("Rewrite"),
+    SUPPORT("Support"),
+    LEARN("Learn")
+}
+
+enum class SupportPanel {
+    HOME,
+    CHAT,
+    BREATHING,
+    TRUSTED_ADULT
+}
+
+sealed interface CheckUiState {
+    data object Idle : CheckUiState
+    data object Loading : CheckUiState
+    data class Success(val result: CheckResult) : CheckUiState
+    data class Error(val message: String, val isOffline: Boolean = false) : CheckUiState
+}
+
+sealed interface RewriteUiState {
+    data object Idle : RewriteUiState
+    data object Loading : RewriteUiState
+    data class Success(val result: RewriteResult) : RewriteUiState
+    data class Error(val message: String, val isOffline: Boolean = false) : RewriteUiState
+}
+
+data class NexusUiState(
+    val currentTab: NexusTab = NexusTab.CHECK,
+    val isOnline: Boolean = true,
+    val aiConsentGranted: Boolean = false,
+    val showConsentDialog: Boolean = false,
+    val showPrivacySheet: Boolean = false,
+
+    // Check screen state
+    val checkInput: String = "",
+    val checkState: CheckUiState = CheckUiState.Idle,
+
+    // Rewrite screen state
+    val rewriteInput: String = "",
+    val selectedRewriteStyle: RewriteStyle = RewriteStyle.KINDER,
+    val selectedOptionIndex: Int? = null,
+    val rewriteState: RewriteUiState = RewriteUiState.Idle,
+
+    // Support screen state
+    val supportPanel: SupportPanel = SupportPanel.HOME,
+    val encouragementIndex: Int = 0,
+    val chatMessages: List<ChatMessage> = listOf(
+        ChatMessage(
+            id = "welcome",
+            isUser = false,
+            text = "Hi! I'm NEXUS (Nurturing Empathy, eXpression, Understanding & Support). You deserve to feel heard. Tell me what's going on, or try a calm breathing break or trusted-adult guide below."
+        )
+    ),
+    val chatInput: String = "",
+    val chatLoading: Boolean = false,
+    val chatError: String? = null,
+    val lastFailedChatMessage: String? = null,
+    val showCrisisBanner: Boolean = false,
+
+    // Learn screen state
+    val selectedTopic: LearningTopic = OfflineLearningBank.topics.first(),
+    val questions: List<QuizQuestion> = OfflineLearningBank.offlineQuestions,
+    val currentQuestionIndex: Int = 0,
+    val selectedAnswerIndex: Int? = null,
+    val quizScore: Int = 0,
+    val quizAnsweredInRun: Int = 0,
+    val quizCompleted: Boolean = false,
+    val savedTotalCorrect: Int = 0,
+    val savedTotalAnswered: Int = 0,
+    val learnAiLoading: Boolean = false,
+    val learnAiError: String? = null,
+    val learnAiExplanation: LearnAiExplanation? = null
+)
+
+class NexusViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val aiService = NexusAiService()
+    private val preferences = AppPreferences(application.applicationContext)
+    private val networkMonitor = NetworkMonitor(application.applicationContext)
+
+    private var pendingConsentAction: (() -> Unit)? = null
+
+    private val _uiState = MutableStateFlow(
+        NexusUiState(isOnline = networkMonitor.isOnline())
+    )
+    val uiState: StateFlow<NexusUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            networkMonitor.onlineStatusFlow.collect { online ->
+                _uiState.update { it.copy(isOnline = online) }
+            }
+        }
+        viewModelScope.launch {
+            combine(preferences.aiConsentGranted, preferences.quizProgress) { consent, progress ->
+                consent to progress
+            }.collect { (consent, progress) ->
+                _uiState.update {
+                    it.copy(
+                        aiConsentGranted = consent,
+                        savedTotalCorrect = progress.first,
+                        savedTotalAnswered = progress.second
+                    )
+                }
+            }
+        }
+    }
+
+    // --- Navigation & Privacy ---
+
+    fun selectTab(tab: NexusTab) {
+        _uiState.update { it.copy(currentTab = tab) }
+    }
+
+    fun openPrivacySheet() {
+        _uiState.update { it.copy(showPrivacySheet = true) }
+    }
+
+    fun dismissPrivacySheet() {
+        _uiState.update { it.copy(showPrivacySheet = false) }
+    }
+
+    fun acceptAiConsent() {
+        viewModelScope.launch {
+            preferences.setAiConsentGranted(true)
+            val action = pendingConsentAction
+            pendingConsentAction = null
+            _uiState.update { it.copy(aiConsentGranted = true, showConsentDialog = false) }
+            action?.invoke()
+        }
+    }
+
+    fun declineAiConsent() {
+        pendingConsentAction = null
+        _uiState.update { it.copy(showConsentDialog = false) }
+    }
+
+    private fun requireConsentAndOnline(
+        onOffline: () -> Unit,
+        action: () -> Unit
+    ) {
+        if (!networkMonitor.isOnline()) {
+            onOffline()
+            return
+        }
+        if (!AiConfig.isApiKeyConfigured()) {
+            onOfflineWithCustomMessage(onOffline)
+            return
+        }
+        if (!_uiState.value.aiConsentGranted) {
+            pendingConsentAction = {
+                if (networkMonitor.isOnline()) {
+                    action()
+                } else {
+                    onOffline()
+                }
+            }
+            _uiState.update { it.copy(showConsentDialog = true) }
+            return
+        }
+        action()
+    }
+
+    private fun onOfflineWithCustomMessage(onOffline: () -> Unit) {
+        onOffline()
+    }
+
+    fun clearSessionAndLocalHistory() {
+        viewModelScope.launch {
+            preferences.clearAllLocalData()
+            _uiState.update {
+                it.copy(
+                    aiConsentGranted = false,
+                    showPrivacySheet = false,
+                    checkInput = "",
+                    checkState = CheckUiState.Idle,
+                    rewriteInput = "",
+                    selectedOptionIndex = null,
+                    rewriteState = RewriteUiState.Idle,
+                    chatMessages = listOf(
+                        ChatMessage(
+                            id = "welcome_${UUID.randomUUID()}",
+                            isUser = false,
+                            text = "Session cleared. Hi! I'm NEXUS. You deserve to feel heard — whenever you're ready, we can start fresh."
+                        )
+                    ),
+                    chatInput = "",
+                    chatError = null,
+                    lastFailedChatMessage = null,
+                    showCrisisBanner = false,
+                    currentQuestionIndex = 0,
+                    selectedAnswerIndex = null,
+                    quizScore = 0,
+                    quizAnsweredInRun = 0,
+                    quizCompleted = false,
+                    savedTotalCorrect = 0,
+                    savedTotalAnswered = 0,
+                    learnAiExplanation = null,
+                    learnAiError = null
+                )
+            }
+        }
+    }
+
+    // --- Check Screen ---
+
+    fun updateCheckInput(text: String) {
+        _uiState.update {
+            it.copy(
+                checkInput = text.take(AiConfig.MAX_MESSAGE_LENGTH),
+                checkState = if (it.checkState is CheckUiState.Error) CheckUiState.Idle else it.checkState
+            )
+        }
+    }
+
+    fun clearCheck() {
+        _uiState.update { it.copy(checkInput = "", checkState = CheckUiState.Idle) }
+    }
+
+    fun submitCheckMessage() {
+        val input = _uiState.value.checkInput.trim()
+        if (input.isEmpty()) {
+            _uiState.update {
+                it.copy(checkState = CheckUiState.Error("Type or paste a message first so NEXUS can check it."))
+            }
+            return
+        }
+        requireConsentAndOnline(
+            onOffline = {
+                val msg = if (!networkMonitor.isOnline()) {
+                    "You're offline right now. Your message is still here—tap Check message again once you're back online, or open Learn & Support offline tools."
+                } else {
+                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to turn on AI message checking."
+                }
+                _uiState.update {
+                    it.copy(checkState = CheckUiState.Error(msg, isOffline = !networkMonitor.isOnline()))
+                }
+            },
+            action = {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(checkState = CheckUiState.Loading) }
+                    aiService.checkMessage(input)
+                        .onSuccess { result ->
+                            _uiState.update { it.copy(checkState = CheckUiState.Success(result)) }
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    checkState = CheckUiState.Error(
+                                        err.message ?: "NEXUS couldn't check that message right now."
+                                    )
+                                )
+                            }
+                        }
+                }
+            }
+        )
+    }
+
+    fun sendCheckedMessageToRewrite() {
+        val text = _uiState.value.checkInput.trim()
+        _uiState.update {
+            it.copy(
+                rewriteInput = text,
+                rewriteState = RewriteUiState.Idle,
+                selectedOptionIndex = null,
+                currentTab = NexusTab.REWRITE
+            )
+        }
+    }
+
+    fun openSupportFromCheck() {
+        val checkText = _uiState.value.checkInput.trim()
+        _uiState.update { state ->
+            val prefill = if (checkText.isNotEmpty()) {
+                "I received this message and wasn't sure how to handle it: \"$checkText\""
+            } else {
+                state.chatInput
+            }
+            state.copy(
+                currentTab = NexusTab.SUPPORT,
+                supportPanel = SupportPanel.CHAT,
+                chatInput = prefill
+            )
+        }
+    }
+
+    // --- Rewrite Screen ---
+
+    fun updateRewriteInput(text: String) {
+        _uiState.update {
+            it.copy(
+                rewriteInput = text.take(AiConfig.MAX_MESSAGE_LENGTH),
+                rewriteState = if (it.rewriteState is RewriteUiState.Error) RewriteUiState.Idle else it.rewriteState
+            )
+        }
+    }
+
+    fun selectRewriteStyle(style: RewriteStyle) {
+        _uiState.update { it.copy(selectedRewriteStyle = style) }
+    }
+
+    fun selectRewriteOption(index: Int) {
+        _uiState.update { it.copy(selectedOptionIndex = index) }
+    }
+
+    fun clearRewriteResultOnly() {
+        _uiState.update { it.copy(rewriteState = RewriteUiState.Idle, selectedOptionIndex = null) }
+    }
+
+    fun submitRewrite() {
+        val input = _uiState.value.rewriteInput.trim()
+        val style = _uiState.value.selectedRewriteStyle
+        if (input.isEmpty()) {
+            _uiState.update {
+                it.copy(rewriteState = RewriteUiState.Error("Write what you'd like to say first, then pick a style."))
+            }
+            return
+        }
+        requireConsentAndOnline(
+            onOffline = {
+                val msg = if (!networkMonitor.isOnline()) {
+                    "You're offline right now. Your draft is saved here—try again once your internet is back."
+                } else {
+                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to use AI Rewrite."
+                }
+                _uiState.update {
+                    it.copy(rewriteState = RewriteUiState.Error(msg, isOffline = !networkMonitor.isOnline()))
+                }
+            },
+            action = {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(rewriteState = RewriteUiState.Loading, selectedOptionIndex = null) }
+                    aiService.rewriteMessage(input, style)
+                        .onSuccess { result ->
+                            _uiState.update {
+                                it.copy(
+                                    rewriteState = RewriteUiState.Success(result),
+                                    selectedOptionIndex = if (result.alternatives.isNotEmpty()) 0 else null
+                                )
+                            }
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    rewriteState = RewriteUiState.Error(
+                                        err.message ?: "Could not rewrite right now. Please try again."
+                                    )
+                                )
+                            }
+                        }
+                }
+            }
+        )
+    }
+
+    // --- Support Screen ---
+
+    fun setSupportPanel(panel: SupportPanel) {
+        _uiState.update { it.copy(supportPanel = panel) }
+    }
+
+    fun cycleEncouragement() {
+        _uiState.update { state ->
+            val next = (state.encouragementIndex + 1) % OfflineLearningBank.encouragements.size
+            state.copy(encouragementIndex = next)
+        }
+    }
+
+    fun updateChatInput(text: String) {
+        _uiState.update {
+            it.copy(
+                chatInput = text.take(AiConfig.MAX_MESSAGE_LENGTH),
+                chatError = null
+            )
+        }
+    }
+
+    fun startNewSupportConversation() {
+        _uiState.update {
+            it.copy(
+                chatMessages = listOf(
+                    ChatMessage(
+                        id = "welcome_${UUID.randomUUID()}",
+                        isUser = false,
+                        text = "Started a fresh chat! Remember, you deserve to feel heard. What would you like to talk through?"
+                    )
+                ),
+                chatInput = "",
+                chatError = null,
+                lastFailedChatMessage = null,
+                showCrisisBanner = false
+            )
+        }
+    }
+
+    fun sendChatMessage(overrideMessage: String? = null) {
+        val text = (overrideMessage ?: _uiState.value.chatInput).trim()
+        if (text.isEmpty() || _uiState.value.chatLoading) return
+
+        requireConsentAndOnline(
+            onOffline = {
+                val msg = if (!networkMonitor.isOnline()) {
+                    "AI chat needs an internet connection, so your message wasn't sent. You can still use the Breathing Exercise and Trusted Adult guide offline!"
+                } else {
+                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to chat with NEXUS."
+                }
+                _uiState.update {
+                    it.copy(
+                        supportPanel = SupportPanel.CHAT,
+                        chatError = msg,
+                        lastFailedChatMessage = text
+                    )
+                }
+            },
+            action = {
+                val priorHistory = _uiState.value.chatMessages
+                val userMsg = ChatMessage(
+                    id = UUID.randomUUID().toString(),
+                    isUser = true,
+                    text = text
+                )
+                _uiState.update {
+                    it.copy(
+                        supportPanel = SupportPanel.CHAT,
+                        chatMessages = it.chatMessages + userMsg,
+                        chatInput = if (overrideMessage == null) "" else it.chatInput,
+                        chatLoading = true,
+                        chatError = null,
+                        lastFailedChatMessage = null
+                    )
+                }
+
+                viewModelScope.launch {
+                    aiService.sendSupportChat(priorHistory, text)
+                        .onSuccess { reply ->
+                            val botMsg = ChatMessage(
+                                id = UUID.randomUUID().toString(),
+                                isUser = false,
+                                text = reply.reply,
+                                isCrisisGuidance = reply.crisisDetected || reply.suggestTrustedAdult
+                            )
+                            _uiState.update {
+                                it.copy(
+                                    chatMessages = it.chatMessages + botMsg,
+                                    chatLoading = false,
+                                    showCrisisBanner = it.showCrisisBanner || reply.crisisDetected
+                                )
+                            }
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    chatLoading = false,
+                                    chatError = err.message ?: "Could not reach NEXUS AI right now.",
+                                    lastFailedChatMessage = text
+                                )
+                            }
+                        }
+                }
+            }
+        )
+    }
+
+    fun retryLastChatMessage() {
+        val failed = _uiState.value.lastFailedChatMessage ?: return
+        _uiState.update { state ->
+            val trimmedList = if (state.chatMessages.lastOrNull()?.let { it.isUser && it.text == failed } == true) {
+                state.chatMessages.dropLast(1)
+            } else {
+                state.chatMessages
+            }
+            state.copy(chatMessages = trimmedList, chatError = null)
+        }
+        sendChatMessage(overrideMessage = failed)
+    }
+
+    // --- Learn Screen ---
+
+    fun selectTopic(topic: LearningTopic) {
+        val topicQuestions = OfflineLearningBank.offlineQuestions.filter { it.topicId == topic.id }
+        val orderedQuestions = if (topicQuestions.isNotEmpty()) {
+            topicQuestions + OfflineLearningBank.offlineQuestions.filter { it.topicId != topic.id }
+        } else {
+            OfflineLearningBank.offlineQuestions
+        }
+        _uiState.update {
+            it.copy(
+                selectedTopic = topic,
+                questions = orderedQuestions,
+                currentQuestionIndex = 0,
+                selectedAnswerIndex = null,
+                quizScore = 0,
+                quizAnsweredInRun = 0,
+                quizCompleted = false,
+                learnAiExplanation = null,
+                learnAiError = null
+            )
+        }
+    }
+
+    fun selectQuizAnswer(optionIndex: Int) {
+        val state = _uiState.value
+        if (state.selectedAnswerIndex != null || state.quizCompleted) return
+        val currentQ = state.questions.getOrNull(state.currentQuestionIndex) ?: return
+        val isCorrect = optionIndex == currentQ.correctIndex
+        val newScore = state.quizScore + if (isCorrect) 1 else 0
+        val newAnswered = state.quizAnsweredInRun + 1
+        val newTotalCorrect = state.savedTotalCorrect + if (isCorrect) 1 else 0
+        val newTotalAnswered = state.savedTotalAnswered + 1
+
+        _uiState.update {
+            it.copy(
+                selectedAnswerIndex = optionIndex,
+                quizScore = newScore,
+                quizAnsweredInRun = newAnswered
+            )
+        }
+
+        viewModelScope.launch {
+            preferences.saveQuizProgress(newTotalCorrect, newTotalAnswered)
+        }
+    }
+
+    fun nextQuestion() {
+        val state = _uiState.value
+        val nextIdx = state.currentQuestionIndex + 1
+        if (nextIdx >= state.questions.size) {
+            _uiState.update {
+                it.copy(
+                    quizCompleted = true,
+                    selectedAnswerIndex = null,
+                    learnAiExplanation = null,
+                    learnAiError = null
+                )
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    currentQuestionIndex = nextIdx,
+                    selectedAnswerIndex = null,
+                    learnAiExplanation = null,
+                    learnAiError = null
+                )
+            }
+        }
+    }
+
+    fun restartQuiz() {
+        _uiState.update {
+            it.copy(
+                questions = OfflineLearningBank.offlineQuestions,
+                currentQuestionIndex = 0,
+                selectedAnswerIndex = null,
+                quizScore = 0,
+                quizAnsweredInRun = 0,
+                quizCompleted = false,
+                learnAiExplanation = null,
+                learnAiError = null
+            )
+        }
+    }
+
+    fun askAiToExplainCurrent() {
+        val state = _uiState.value
+        val currentQ = state.questions.getOrNull(state.currentQuestionIndex)
+        val topicTitle = currentQ?.topicTitle ?: state.selectedTopic.title
+        val correctText = currentQ?.options?.getOrNull(currentQ.correctIndex)
+
+        requireConsentAndOnline(
+            onOffline = {
+                val msg = if (!networkMonitor.isOnline()) {
+                    "You're offline right now, so AI explanations are paused. The built-in lesson summary and quiz explanations still work!"
+                } else {
+                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets for AI-powered explanations."
+                }
+                _uiState.update { it.copy(learnAiError = msg) }
+            },
+            action = {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(learnAiLoading = true, learnAiError = null) }
+                    aiService.explainConcept(
+                        topicTitle = topicTitle,
+                        questionText = currentQ?.question,
+                        correctOption = correctText
+                    ).onSuccess { explanation ->
+                        _uiState.update {
+                            it.copy(learnAiLoading = false, learnAiExplanation = explanation)
+                        }
+                    }.onFailure { err ->
+                        _uiState.update {
+                            it.copy(
+                                learnAiLoading = false,
+                                learnAiError = err.message ?: "Couldn't load AI explanation right now."
+                            )
+                        }
+                    }
+                }
+            }
+        )
+    }
+
+    fun generateAiPracticeQuestion() {
+        val topic = _uiState.value.selectedTopic
+        requireConsentAndOnline(
+            onOffline = {
+                val msg = if (!networkMonitor.isOnline()) {
+                    "You're offline right now. Enjoy our built-in quiz questions, and try AI practice questions when you're back online!"
+                } else {
+                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to generate new AI questions."
+                }
+                _uiState.update { it.copy(learnAiError = msg) }
+            },
+            action = {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(learnAiLoading = true, learnAiError = null) }
+                    aiService.generatePracticeQuestion(topic.id, topic.title)
+                        .onSuccess { newQuestion ->
+                            _uiState.update { state ->
+                                val insertIndex = state.currentQuestionIndex
+                                val updated = state.questions.toMutableList().apply {
+                                    add(insertIndex, newQuestion)
+                                }
+                                state.copy(
+                                    questions = updated,
+                                    selectedAnswerIndex = null,
+                                    quizCompleted = false,
+                                    learnAiLoading = false,
+                                    learnAiExplanation = null
+                                )
+                            }
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    learnAiLoading = false,
+                                    learnAiError = err.message ?: "Couldn't create a new question right now."
+                                )
+                            }
+                        }
+                }
+            }
+        )
+    }
+}

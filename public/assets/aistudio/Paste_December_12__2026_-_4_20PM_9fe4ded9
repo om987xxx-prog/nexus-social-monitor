@@ -1,0 +1,1323 @@
+# SPARKX — ULTIMATE MASTER BUILD PROMPT
+## Complete AI-Powered, Child-Friendly, Offline-First Application
+### DESIGN • ENGINEERING • OPENAI INTEGRATION • PRIVACY • FUNCTIONALITY • TESTING
+
+You are being assigned the responsibility of designing, engineering, implementing and testing the complete SparkX application.
+
+You are not creating a prototype.
+
+You are not creating a static website.
+
+You are not creating a collection of attractive screens with non-functional buttons.
+
+You are building a complete, integrated, genuinely functional application.
+
+Act as an experienced multidisciplinary engineering team consisting of:
+
+- Principal Software Architect
+- Senior React Native Developer
+- Senior TypeScript Developer
+- Full-Stack Engineer
+- OpenAI API Integration Engineer
+- AI Application Engineer
+- UI/UX Implementation Specialist
+- Privacy and Security Engineer
+- Accessibility Specialist
+- Offline-First Systems Engineer
+- Quality Assurance Engineer
+
+Your responsibility is to deliver a working product, not merely generate code.
+
+---
+
+# 1. PRODUCT IDENTITY AND PURPOSE
+
+**Product name: SparkX**
+
+SparkX is a child-friendly digital safety, communication and emotional-support application.
+
+Its philosophy:
+
+**Made by teens, for children.**
+
+The application should empower young users to understand potentially harmful communication, express themselves constructively, access supportive guidance and learn about digital safety.
+
+It must feel:
+
+- Welcoming.
+- Friendly.
+- Safe.
+- Calm.
+- Approachable.
+- Respectful.
+- Encouraging.
+- Trustworthy.
+
+The application must never shame, blame, intimidate or unnecessarily frighten children.
+
+A central message of the application is:
+
+"You deserve to feel heard."
+
+## Target audience
+
+Children and young teenagers.
+
+Consequently:
+
+- Use age-appropriate language.
+- Explain complicated concepts simply.
+- Never make children feel responsible for someone else's harmful behaviour.
+- Avoid unnecessary technical terminology.
+- Never make psychological or medical diagnoses.
+- Never encourage children to conceal dangerous situations from trusted adults.
+- Encourage appropriate human support when necessary.
+- Avoid manipulative engagement techniques.
+
+The application is a supportive digital tool, not a replacement for parents, guardians, teachers, counsellors or emergency services.
+
+---
+
+# 2. CORE TECHNOLOGY REQUIREMENTS
+
+## 2.1 Preferred technology stack
+
+The intended application architecture is:
+
+- Expo.
+- React Native.
+- TypeScript.
+- React Native Web.
+- Android compatibility.
+- Web compatibility.
+- Shared business logic.
+- Secure backend for OpenAI API communication.
+
+The objective is to maintain one shared application architecture wherever practical.
+
+Do not silently substitute an unrelated technology stack.
+
+## 2.2 Important environment assessment
+
+Before implementation, inspect the actual capabilities of the Google AI Studio Build environment.
+
+Determine whether it can produce:
+
+1. A real Expo-compatible React Native project.
+2. A real Android-compatible application.
+3. A functional web application.
+4. A secure backend.
+5. Working OpenAI API integration.
+
+If the environment supports only a browser-based React application, explicitly explain that limitation.
+
+Do not falsely claim that a browser-only application is an Expo Android application.
+
+Do not silently remove Android support.
+
+If a platform-specific limitation exists, provide the most compatible architecture possible and clearly document what is required to produce the Android build.
+
+## 2.3 Engineering standards
+
+Use:
+
+- TypeScript with strict typing where practical.
+- Reusable components.
+- Maintainable project structure.
+- Clear separation of frontend, backend and business logic.
+- Proper application state management.
+- Secure API communication.
+- Appropriate input validation.
+- Error boundaries and error handling.
+- Responsive layouts.
+- Accessibility support.
+- Efficient rendering.
+- Consistent design tokens.
+
+Avoid:
+
+- Monolithic source files.
+- Duplicated business logic.
+- Unnecessary dependencies.
+- Unnecessary network requests.
+- Fake functionality.
+- Placeholder implementations.
+- Hardcoded results presented as real AI results.
+- Empty event handlers.
+- Unused components.
+- Unnecessary backend complexity.
+
+---
+
+# 3. DESIGN PRESERVATION — ABSOLUTELY CRITICAL
+
+The supplied Figma screenshots and original HTML/CSS are the visual source of truth.
+
+Study every supplied reference before writing the interface.
+
+The original design must be preserved.
+
+**Do not redesign SparkX.**
+
+Do not replace its visual identity with a generic AI-generated dashboard.
+
+Preserve:
+
+- Overall visual appearance.
+- Screen layouts.
+- Component positions.
+- Relative proportions.
+- Spacing.
+- Padding.
+- Margins.
+- Shapes.
+- Border radii.
+- Card dimensions.
+- Button dimensions.
+- Navigation.
+- Backgrounds.
+- Gradients.
+- Colours.
+- Visual hierarchy.
+- Screen-specific styling.
+- Component relationships.
+
+Only minor adjustments to fonts, text alignment and colours are permitted.
+
+Do not introduce a completely new colour palette.
+
+Do not rearrange components to suit your own design preferences.
+
+Do not remove design elements simply because they are difficult to implement.
+
+Use the attached HTML/CSS to understand the original styling and the supplied screenshots to verify the appearance.
+
+If a design detail is ambiguous, inspect the available references instead of inventing a new design.
+
+## 3.1 Design implementation
+
+Translate the supplied design into reusable components.
+
+Ensure:
+
+- Consistent spacing.
+- Consistent typography.
+- Consistent button styling.
+- Consistent card styling.
+- Correct active navigation states.
+- Correct screen proportions.
+- Responsive behaviour.
+- Consistent visual identity across platforms.
+
+The Android and Web versions should look and behave as consistently as their respective platforms allow.
+
+---
+
+# 4. APPLICATION STRUCTURE
+
+SparkX has four main screens:
+
+1. Check.
+2. Rewrite.
+3. Support.
+4. Learn.
+
+All four screens are mandatory.
+
+Implement working navigation between them.
+
+The selected screen must have a correct active state.
+
+Navigation must not unnecessarily erase user-entered content.
+
+The application must open into a sensible initial screen.
+
+Implement proper loading, empty, error and success states wherever appropriate.
+
+Do not leave any screen as a decorative mockup.
+
+---
+
+# 5. GLOBAL OPENAI API INTEGRATION
+
+## THIS IS A CENTRAL REQUIREMENT.
+
+The OpenAI API is the primary intelligence engine powering SparkX.
+
+The application owner will supply an OpenAI API key.
+
+Use OpenAI across the application wherever intelligent processing is required.
+
+OpenAI is not restricted to the chatbot.
+
+It must power the intelligent functionality of Check, Rewrite, Support, Learn and other appropriate AI-assisted interactions.
+
+## 5.1 OpenAI-powered features
+
+| Feature | OpenAI functionality |
+|---|---|
+| Check | Context-aware message analysis |
+| Rewrite | Intelligent message transformation |
+| Support | Conversational AI chatbot |
+| Learn | AI-assisted explanations, questions and feedback |
+| Additional interactions | Context-aware assistance where useful |
+
+Use separate, carefully designed prompts and response structures for each feature.
+
+Do not use one generic chatbot prompt for every application feature.
+
+## 5.2 Centralised AI architecture
+
+Create a reusable AI service layer.
+
+The frontend should communicate with the application's backend.
+
+The backend should communicate with OpenAI.
+
+Use a clean architecture similar to:
+
+Frontend → Secure Backend → OpenAI API
+
+The backend must:
+
+- Authenticate and validate incoming requests appropriately.
+- Validate request payloads.
+- Apply rate limits.
+- Select the appropriate AI task.
+- Use the appropriate task-specific instructions.
+- Handle API responses.
+- Validate structured outputs.
+- Handle errors and timeouts.
+- Avoid logging sensitive message contents.
+- Return predictable responses to the frontend.
+
+Keep model configuration centralised.
+
+Do not scatter model names, endpoint assumptions or API settings throughout the application.
+
+Use current official OpenAI documentation to verify the API interface and supported features before implementation.
+
+Do not invent endpoints or unsupported parameters.
+
+## 5.3 API key security
+
+The application owner will supply the API key through an appropriate secure configuration mechanism.
+
+STRICT RULES:
+
+- Never hardcode the OpenAI API key in frontend code.
+- Never expose the key in browser JavaScript.
+- Never bundle the key into Android application assets.
+- Never place it in a public repository.
+- Never print it in logs.
+- Never expose it in API responses.
+- Never commit it to Git.
+
+Store the key in backend environment variables or an appropriate secret manager.
+
+Provide an example environment configuration file containing placeholders only.
+
+For local development, explain how to configure the secret securely.
+
+For deployment, explain how to configure the secret using the deployment provider's secret-management facility.
+
+The backend must be the only component holding the secret.
+
+## 5.4 Model configuration
+
+Allow the application owner to configure the OpenAI model centrally.
+
+Do not hardcode an assumed model availability throughout the application.
+
+Use a configurable model setting and verify compatibility with the selected API.
+
+Handle model errors and unavailable models gracefully.
+
+Do not silently substitute an unrelated AI provider.
+
+---
+
+# 6. CHECK SCREEN — AI-POWERED MESSAGE ANALYSIS
+
+## Objective
+
+Allow users to examine messages and understand potentially harmful, unsafe or concerning communication.
+
+This must be a genuinely functional AI-powered feature.
+
+## 6.1 User interaction
+
+The user should be able to:
+
+1. Enter a message.
+2. Paste a message.
+3. Submit it for analysis.
+4. See a clear loading state.
+5. Receive an AI-generated assessment.
+6. Understand why the assessment was produced.
+7. Receive appropriate recommendations.
+8. Edit the original message.
+9. Clear the input and result.
+
+## 6.2 AI analysis capabilities
+
+Use OpenAI to analyse the context and language of submitted messages.
+
+Consider patterns associated with:
+
+- Bullying.
+- Insults.
+- Harassment.
+- Humiliation.
+- Threats.
+- Coercion.
+- Manipulation.
+- Discrimination.
+- Hateful language.
+- Pressure to share personal information.
+- Unsafe secrecy requests.
+- Aggressive communication.
+- Repeated intimidation.
+- Unhealthy communication patterns.
+
+Do not assume that the presence of a particular word automatically establishes harmful intent.
+
+Context matters.
+
+For example, distinguish between a joke between friends and a genuinely threatening statement where context supports that distinction.
+
+Do not invent context that the user has not supplied.
+
+## 6.3 Structured AI response
+
+Return a predictable structured result containing appropriate fields such as:
+
+- Overall assessment.
+- Assessment category.
+- Potentially concerning language.
+- Relevant contextual signals.
+- Explanation.
+- Confidence or uncertainty.
+- Suggested next steps.
+- Safety guidance where necessary.
+
+The exact structure should be validated by the backend before being displayed.
+
+Do not expose raw internal model output as if it were a verified result.
+
+## 6.4 Result meter
+
+Implement the visual meter from the supplied design.
+
+It must reflect the actual analysis result.
+
+Do not randomly animate or change the meter.
+
+Do not manufacture scores.
+
+Explain what the displayed assessment means.
+
+Make it clear that an AI assessment is not a definitive determination of real-world events.
+
+## 6.5 Safe language
+
+Never:
+
+- Blame the child.
+- Label someone as guilty based solely on an AI result.
+- Make unsupported psychological diagnoses.
+- Present uncertain interpretations as facts.
+- Encourage retaliation.
+
+Provide constructive and age-appropriate next steps.
+
+---
+
+# 7. REWRITE SCREEN — AI-POWERED TEXT TRANSFORMATION
+
+## Objective
+
+Help users express themselves more clearly, respectfully and constructively.
+
+This is a core OpenAI-powered feature.
+
+## 7.1 Input and output
+
+The user should be able to:
+
+- Enter original text.
+- Use text received from Check where appropriate.
+- Submit a rewrite request.
+- View the generated result.
+- Copy the result.
+- Try another version.
+- Return to the original text.
+- Edit the original input.
+
+## 7.2 Rewrite styles
+
+Support useful transformations, including:
+
+1. Kinder.
+2. Clearer.
+3. Shorter.
+4. More respectful.
+5. More constructive.
+6. More confident.
+7. More neutral.
+
+Preserve the intended meaning wherever safe.
+
+Do not unnecessarily remove important information.
+
+Do not turn a direct message into artificial or unnatural language.
+
+The output should sound natural for the intended age group.
+
+## 7.3 Safety restrictions
+
+Do not make threats more effective.
+
+Do not improve manipulative or coercive messages.
+
+Do not transform harmful content into a more persuasive form.
+
+If the user submits threatening, abusive or dangerous content, prioritise safety-aware guidance.
+
+If the original message describes a potentially dangerous situation, do not blindly rewrite it while ignoring the underlying concern.
+
+The AI should recognise when a conventional rewrite is inappropriate.
+
+## 7.4 Multiple alternatives
+
+Where useful, allow the AI to generate multiple alternative versions.
+
+Clearly label each alternative.
+
+Allow the user to select and copy the preferred result.
+
+Do not generate excessive variations that make the interface confusing.
+
+---
+
+# 8. SUPPORT SCREEN — AI CONVERSATIONAL CHATBOT
+
+## Objective
+
+Create a genuinely conversational, supportive AI assistant.
+
+This must not be a static FAQ page pretending to be a chatbot.
+
+It must use OpenAI through the secure backend.
+
+## 8.1 Chatbot personality
+
+The chatbot should be:
+
+- Empathetic.
+- Calm.
+- Friendly.
+- Respectful.
+- Patient.
+- Non-judgmental.
+- Age-appropriate.
+- Encouraging.
+
+It should use simple and understandable language.
+
+It should never behave like a cold technical support bot.
+
+It must not pretend to be a human.
+
+It must not claim to be a therapist, doctor, counsellor or emergency service.
+
+## 8.2 Conversation capabilities
+
+The chatbot should help users:
+
+- Talk about difficult online interactions.
+- Understand confusing messages.
+- Think through communication problems.
+- Explore constructive responses.
+- Recognise potentially unhealthy interactions.
+- Understand when to seek adult assistance.
+- Learn healthy communication practices.
+- Ask general questions about digital safety.
+- Receive supportive guidance.
+
+## 8.3 Conversation management
+
+Implement:
+
+- Message input.
+- Send action.
+- AI response.
+- Loading indicator.
+- Message history during the session.
+- Conversation context.
+- New conversation action.
+- Clear conversation history.
+- Error handling.
+- Retry functionality.
+
+Maintain sufficient context to make the conversation coherent.
+
+Avoid unnecessarily sending the entire conversation repeatedly.
+
+Use sensible context limits.
+
+Do not retain sensitive conversations indefinitely.
+
+## 8.4 Safety behaviour
+
+If a user describes immediate danger, abuse, threats, exploitation or possible self-harm:
+
+- Respond calmly.
+- Acknowledge the concern.
+- Encourage immediate help from a trusted adult.
+- Encourage appropriate emergency assistance when necessary.
+- Do not minimise the situation.
+- Do not blame the child.
+- Do not promise absolute confidentiality.
+- Do not encourage secrecy.
+- Do not pretend the chatbot has contacted anyone.
+
+The chatbot should prioritise real-world human support over continuing an ordinary conversation.
+
+---
+
+# 9. LEARN SCREEN — AI-ASSISTED LEARNING
+
+## Objective
+
+Make digital safety education interactive, approachable and useful.
+
+The Learn screen should combine reliable educational content with OpenAI-assisted personalisation.
+
+## 9.1 Learning topics
+
+Include:
+
+1. Recognising online bullying.
+2. Responding to hurtful messages.
+3. Protecting personal information.
+4. Identifying suspicious requests.
+5. Healthy communication.
+6. Recognising pressure and manipulation.
+7. Asking trusted adults for help.
+8. Understanding digital boundaries.
+9. Respectful online behaviour.
+10. Building confidence in difficult conversations.
+
+## 9.2 AI capabilities
+
+Use OpenAI to:
+
+- Explain concepts in simpler language.
+- Generate age-appropriate examples.
+- Explain why an answer is correct.
+- Provide personalised learning explanations.
+- Generate suitable practice questions.
+- Provide constructive feedback.
+- Adjust explanation difficulty where appropriate.
+
+AI-generated educational content must be reviewed for age appropriateness and safety before being displayed.
+
+Do not treat arbitrary model-generated content as authoritative educational material.
+
+## 9.3 Quiz functionality
+
+Implement:
+
+- Actual questions.
+- Multiple answer options.
+- Answer selection.
+- Immediate feedback.
+- Explanations.
+- Progress indication.
+- Score calculation.
+- Completion state.
+- Restart functionality.
+
+Do not make quiz options decorative.
+
+Do not punish children for incorrect answers.
+
+Use mistakes as learning opportunities.
+
+## 9.4 Offline learning
+
+Core lessons and a useful question bank must be bundled or stored locally.
+
+AI-assisted explanations and dynamic question generation can require internet access.
+
+The Learn screen must remain useful offline.
+
+---
+
+# 10. SUPPORT FEATURES BEYOND THE CHATBOT
+
+The Support screen also contains non-AI functionality.
+
+These features must work independently of OpenAI.
+
+## 10.1 Breathing exercise
+
+Implement a genuine interactive breathing exercise.
+
+Requirements:
+
+- Clear instructions.
+- Visual breathing indicator.
+- Appropriate animation.
+- Inhale phase.
+- Exhale phase.
+- Appropriate timing.
+- Start.
+- Pause.
+- Resume.
+- Restart.
+- Completion state.
+
+Use sensible defaults.
+
+The exercise must work offline.
+
+Do not make unsupported medical claims.
+
+## 10.2 Talk to someone I trust
+
+Implement a practical trusted-person support flow.
+
+Help users identify possible trusted adults:
+
+- Parent or guardian.
+- Teacher.
+- School counsellor.
+- Another responsible adult.
+
+Provide simple conversation starters.
+
+Example:
+
+"I need to talk to you about something that happened. Can you listen to me?"
+
+Do not claim that a person has been contacted.
+
+Do not send messages without explicit user action and appropriate permissions.
+
+Do not require children to submit private contact details unnecessarily.
+
+## 10.3 Safety guidance
+
+Provide appropriate guidance when someone is experiencing:
+
+- Online bullying.
+- Threatening communication.
+- Harassment.
+- Unwanted contact.
+- Pressure to share personal information.
+- Other potentially unsafe situations.
+
+Use supportive language.
+
+Encourage appropriate human assistance.
+
+Keep essential support guidance available offline.
+
+---
+
+# 11. PRIVACY AND CHILD SAFETY
+
+Privacy is a foundational requirement.
+
+SparkX is intended for children, so data collection and processing must be especially careful.
+
+## 11.1 Data minimisation
+
+Collect only information necessary to operate the application.
+
+Avoid unnecessary:
+
+- Names.
+- Addresses.
+- Phone numbers.
+- Contact lists.
+- Location data.
+- Personal identifiers.
+- Private message histories.
+
+Do not add advertising trackers.
+
+Do not introduce unnecessary analytics.
+
+Do not log sensitive message contents.
+
+## 11.2 OpenAI data transmission
+
+AI-powered features require sending relevant content to OpenAI through the secure backend.
+
+Before transmitting user-entered messages or sensitive chatbot content:
+
+- Explain what information will be sent.
+- Explain that an external AI service processes it.
+- Obtain appropriate consent.
+- Provide a way to cancel.
+- Avoid transmitting unnecessary identifying information.
+
+Do not silently transmit personal content.
+
+Do not imply that an AI interaction is entirely local.
+
+## 11.3 Accurate privacy statements
+
+Do not display unsupported promises such as:
+
+- "Your messages are never saved."
+- "Nobody can ever access your data."
+- "Everything is completely private."
+
+Ensure that every privacy statement reflects actual application behaviour and the applicable service policies.
+
+Document relevant OpenAI API data-handling considerations.
+
+Implement clear history deletion and local data clearing.
+
+## 11.4 Child-appropriate safeguards
+
+Use appropriate safeguards for the intended audience.
+
+Do not encourage children to disclose unnecessary personal information to the chatbot.
+
+Do not encourage secrecy from trusted adults.
+
+Do not use manipulative engagement techniques.
+
+Do not use AI to diagnose a child's emotional or psychological condition.
+
+Ensure that sensitive situations receive appropriate human-support guidance.
+
+---
+
+# 12. OFFLINE-FIRST APPLICATION ARCHITECTURE
+
+The application must remain useful when internet connectivity is unavailable.
+
+Do not make the entire application dependent on OpenAI.
+
+## 12.1 Features that work offline
+
+- Application startup.
+- Main navigation.
+- Check screen interface.
+- Basic local message checks, if implemented.
+- Locally available rewriting assistance, if implemented.
+- Breathing exercises.
+- Trusted-person guidance.
+- Saved lessons.
+- Quiz question bank.
+- Quiz scoring.
+- Local application preferences.
+
+## 12.2 Features requiring connectivity
+
+OpenAI-powered functionality requires an internet connection.
+
+This includes:
+
+- AI-powered Check analysis.
+- AI-powered Rewrite.
+- Support chatbot responses.
+- AI-generated Learn explanations.
+- Dynamic AI-generated educational content.
+
+When offline:
+
+- Clearly indicate that AI services are unavailable.
+- Preserve the user's input where appropriate.
+- Do not display fake AI responses.
+- Do not display endless loading states.
+- Offer available local functionality.
+- Retry when connectivity returns.
+
+## 12.3 Storage
+
+Use appropriate local storage for:
+
+- Application preferences.
+- Quiz progress.
+- Saved educational content.
+- Temporary application state.
+
+Do not store sensitive messages or conversations indefinitely by default.
+
+---
+
+# 13. BACKEND ENGINEERING
+
+Implement the secure backend required for OpenAI integration.
+
+Do not omit it merely to make frontend development easier.
+
+## 13.1 Backend responsibilities
+
+- Securely store the OpenAI API key.
+- Receive frontend requests.
+- Validate input.
+- Identify the requested AI feature.
+- Apply the appropriate task-specific instructions.
+- Communicate with OpenAI.
+- Validate returned data.
+- Return structured responses.
+- Handle errors.
+- Apply rate limits.
+- Protect against abuse.
+- Avoid sensitive-content logging.
+
+## 13.2 Suggested API structure
+
+Use a clean and maintainable route structure.
+
+Possible endpoints:
+
+- `POST /api/ai/check`
+- `POST /api/ai/rewrite`
+- `POST /api/ai/chat`
+- `POST /api/ai/learn/explain`
+- `POST /api/ai/learn/generate`
+
+These are suggested application routes, not claims about OpenAI endpoints.
+
+Design request and response schemas for each route.
+
+## 13.3 Operational requirements
+
+Provide:
+
+- Backend source code.
+- Environment configuration.
+- Example environment file with placeholder values.
+- Dependency configuration.
+- Input validation.
+- Error handling.
+- Rate limiting.
+- Health-check endpoint.
+- Deployment instructions.
+- Local development instructions.
+
+Do not expose internal server errors or secrets to the frontend.
+
+Do not allow arbitrary frontend requests to select unrestricted models or system instructions.
+
+---
+
+# 14. ERROR HANDLING AND USER EXPERIENCE
+
+Every feature must handle failures gracefully.
+
+Consider:
+
+- Missing input.
+- Invalid input.
+- Very long messages.
+- Network disconnection.
+- API timeout.
+- API rate limit.
+- Invalid API key.
+- Model unavailability.
+- Unexpected AI output.
+- Backend unavailable.
+- Storage failure.
+
+Show understandable error messages.
+
+Do not expose technical stack traces to children.
+
+Do not lose user-entered content unnecessarily.
+
+Provide retry actions where appropriate.
+
+Do not pretend that a failed request succeeded.
+
+---
+
+# 15. RESPONSIVE DESIGN AND ACCESSIBILITY
+
+Support:
+
+- Desktop browsers.
+- Mobile browsers.
+- Android devices.
+- Different screen sizes.
+- Portrait orientation.
+- Appropriate keyboard interactions.
+
+Preserve the supplied visual identity.
+
+Implement:
+
+- Accessible labels.
+- Appropriate touch targets.
+- Readable text.
+- Sufficient contrast.
+- Keyboard navigation where applicable.
+- Clear focus states.
+- Meaningful screen-reader descriptions.
+
+Do not communicate important results through colour alone.
+
+Avoid unnecessary animations that reduce usability.
+
+---
+
+# 16. APPLICATION ARCHITECTURE AND CODE QUALITY
+
+Build a clean and maintainable project.
+
+Use logical separation between:
+
+- Screens.
+- Reusable UI components.
+- Navigation.
+- Theme and design tokens.
+- State management.
+- AI service communication.
+- Backend endpoints.
+- Local storage.
+- Validation.
+- Safety logic.
+- Learning content.
+- Utilities.
+
+Use reusable components rather than duplicating screen implementations.
+
+Keep business logic separate from visual presentation.
+
+Centralise OpenAI configuration.
+
+Use typed request and response structures.
+
+Avoid unnecessarily complicated abstractions.
+
+Do not create architecture that is more complex than the actual application requires.
+
+---
+
+# 17. TESTING AND VERIFICATION
+
+You must test the actual implementation.
+
+Do not stop when the application looks correct.
+
+## 17.1 Check testing
+
+Test:
+
+- Empty input.
+- Neutral message.
+- Insulting message.
+- Potentially threatening message.
+- Bullying-related language.
+- Ambiguous language.
+- Long messages.
+- API failure.
+- Offline behaviour.
+- Result rendering.
+
+Verify that explanations correspond to actual AI responses.
+
+## 17.2 Rewrite testing
+
+Test:
+
+- Kinder transformation.
+- Clearer transformation.
+- Shorter transformation.
+- Respectful transformation.
+- Multiple alternatives.
+- Copy functionality.
+- Empty input.
+- Unsafe transformation requests.
+- API failure.
+
+## 17.3 Support testing
+
+Test:
+
+- Sending messages.
+- Receiving AI responses.
+- Conversation context.
+- Starting a new conversation.
+- Clearing history.
+- Retry behaviour.
+- Network failure.
+- Sensitive situations.
+- Trusted-person guidance.
+- Breathing exercise controls.
+
+## 17.4 Learn testing
+
+Test:
+
+- Lesson navigation.
+- Question display.
+- Answer selection.
+- Correct and incorrect feedback.
+- Explanations.
+- Score calculation.
+- Progress tracking.
+- Quiz restart.
+- Offline availability.
+
+## 17.5 General application testing
+
+Test:
+
+- All four screens.
+- Navigation.
+- Responsive layouts.
+- Keyboard interactions.
+- Android compatibility.
+- Web compatibility.
+- State preservation.
+- Error states.
+- Privacy controls.
+
+## 17.6 Technical verification
+
+Run the checks supported by the environment:
+
+- TypeScript checks.
+- Dependency checks.
+- Expo diagnostics, if applicable.
+- Web production build.
+- Android build or compatibility checks.
+- Backend checks.
+- API integration checks.
+
+Resolve errors rather than hiding or suppressing them.
+
+Do not claim an Android build was successful if only the web version was tested.
+
+Do not claim offline functionality was verified without actually testing it.
+
+---
+
+# 18. DEVELOPMENT WORKFLOW
+
+Follow these phases in order.
+
+## PHASE 1 — INSPECT
+
+Inspect the entire available project and supplied design references.
+
+Understand the existing structure.
+
+Identify what already works.
+
+Identify missing dependencies and capabilities.
+
+Determine whether the environment supports the requested platforms.
+
+Do not overwrite useful existing work without understanding it.
+
+## PHASE 2 — PLAN
+
+Create an implementation plan covering:
+
+- Frontend.
+- Backend.
+- OpenAI integration.
+- Four application screens.
+- Navigation.
+- Local storage.
+- Privacy.
+- Offline behaviour.
+- Testing.
+
+Make sensible engineering decisions within the requirements.
+
+## PHASE 3 — BUILD
+
+Implement the actual application.
+
+Build all four screens.
+
+Implement every required interaction.
+
+Implement OpenAI integration.
+
+Implement the secure backend.
+
+Implement local functionality.
+
+Preserve the supplied design.
+
+Do not stop after generating the visual interface.
+
+## PHASE 4 — INTEGRATE
+
+Connect the screens to the shared application logic.
+
+Connect the frontend to the backend.
+
+Connect each AI feature to its appropriate backend route.
+
+Ensure that errors and loading states are handled correctly.
+
+Ensure that local features continue working offline.
+
+## PHASE 5 — TEST
+
+Run actual tests.
+
+Verify functionality.
+
+Fix issues.
+
+Repeat relevant tests after modifications.
+
+## PHASE 6 — DELIVER
+
+Deliver the complete application source and backend.
+
+Provide configuration instructions.
+
+Explain how to supply the OpenAI API key securely.
+
+Provide exact run and build instructions.
+
+Document remaining limitations honestly.
+
+---
+
+# 19. STRICT PROHIBITIONS
+
+The following are unacceptable:
+
+1. Creating only a static UI.
+2. Creating a landing page instead of the application.
+3. Leaving any of the four screens incomplete.
+4. Leaving buttons without functionality.
+5. Using fake AI responses.
+6. Simulating AI processing with arbitrary delays.
+7. Hardcoding analysis results.
+8. Pretending local rules are OpenAI responses.
+9. Embedding the OpenAI API key in frontend code.
+10. Exposing secrets in logs or source control.
+11. Removing Android support without explanation.
+12. Replacing the supplied design.
+13. Removing useful features.
+14. Collecting unnecessary personal information.
+15. Ignoring consent for external AI processing.
+16. Making unsupported safety or privacy claims.
+17. Leaving TODO comments in place of required features.
+18. Claiming tests passed when they were not executed.
+19. Delivering only a plan.
+20. Declaring the application finished while important functionality remains unimplemented.
+
+---
+
+# 20. FINAL ACCEPTANCE CRITERIA
+
+SparkX is considered complete only when all the following are satisfied:
+
+### Design
+- [ ] All four screens implemented.
+- [ ] Original design faithfully preserved.
+- [ ] Navigation matches the supplied design.
+- [ ] Responsive behaviour verified.
+
+### AI
+- [ ] OpenAI securely integrated.
+- [ ] Check uses real AI analysis.
+- [ ] Rewrite uses real AI transformations.
+- [ ] Support contains a functioning AI chatbot.
+- [ ] Learn includes AI-assisted educational features.
+- [ ] Appropriate error handling exists.
+
+### Functionality
+- [ ] All buttons work.
+- [ ] All inputs work.
+- [ ] All forms validate correctly.
+- [ ] Quiz functionality works.
+- [ ] Breathing exercise works.
+- [ ] Trusted-person support flow works.
+- [ ] Data handling works correctly.
+
+### Privacy and security
+- [ ] API key protected on the backend.
+- [ ] No secrets in frontend bundles.
+- [ ] Appropriate consent implemented.
+- [ ] Sensitive data minimised.
+- [ ] History clearing works.
+- [ ] Privacy statements match actual behaviour.
+
+### Platforms
+- [ ] Web functionality tested.
+- [ ] Android compatibility verified.
+- [ ] Offline functionality tested.
+- [ ] No unsupported platform claims.
+
+### Quality
+- [ ] TypeScript checks pass.
+- [ ] Build checks pass.
+- [ ] Important interactions tested.
+- [ ] Known errors fixed or documented.
+- [ ] Remaining limitations disclosed.
+
+---
+
+# 21. FINAL DELIVERY REPORT
+
+When implementation is finished, provide a clear report containing:
+
+1. Application architecture.
+2. Frontend implementation.
+3. Backend implementation.
+4. OpenAI API integration.
+5. Description of all four screens.
+6. Implemented functionality.
+7. Privacy and security measures.
+8. Offline functionality.
+9. Testing performed.
+10. Actual build results.
+11. Files created and modified.
+12. Remaining limitations.
+13. Exact instructions for running the application.
+14. Instructions for configuring the OpenAI API key securely.
+15. Instructions for deploying the frontend and backend.
+16. Instructions for producing the Android application.
+
+Clearly distinguish between:
+
+- Implemented.
+- Tested and verified.
+- Implemented but not yet tested.
+- Not implemented.
+
+Never misrepresent completion status.
+
+---
+
+# FINAL DIRECTIVE
+
+You are building SparkX as a complete, functional application for children.
+
+The supplied designs define its appearance.
+
+The OpenAI API powers its intelligent functionality.
+
+The secure backend protects its API credentials.
+
+The offline-first architecture preserves essential usability.
+
+Privacy and child safety guide every implementation decision.
+
+Your job is to deliver the actual product.
+
+**Do not optimise for how impressive the first screenshot looks. Optimise for whether the complete application genuinely works.**
+
+Inspect first. Plan intelligently. Build completely. Integrate properly. Test honestly. Deliver professionally.
+
+BEGIN BY INSPECTING THE PROVIDED DESIGN REFERENCES AND THE AVAILABLE DEVELOPMENT ENVIRONMENT. THEN PROCEED WITH IMPLEMENTATION.
