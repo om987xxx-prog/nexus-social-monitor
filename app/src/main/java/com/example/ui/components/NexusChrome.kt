@@ -55,7 +55,9 @@ import com.example.viewmodel.NexusTab
 @Composable
 fun NexusHeader(
     isOnline: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    roleActionLabel: String? = null,
+    onRoleActionClick: (() -> Unit)? = null
 ) {
     Surface(
         color = SparkHeaderBlue,
@@ -85,25 +87,50 @@ fun NexusHeader(
                 }
             }
 
-            if (!isOnline) {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.White.copy(alpha = 0.85f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.CloudOff,
-                        contentDescription = "Offline mode",
-                        tint = SparkHeaderNavy,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Offline",
-                        style = MaterialTheme.typography.labelMedium.copy(color = SparkHeaderNavy)
-                    )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (!isOnline) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.85f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.CloudOff,
+                            contentDescription = "Offline mode",
+                            tint = SparkHeaderNavy,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Offline",
+                            style = MaterialTheme.typography.labelMedium.copy(color = SparkHeaderNavy)
+                        )
+                    }
+                }
+
+                if (!roleActionLabel.isNullOrBlank() && onRoleActionClick != null) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.White.copy(alpha = 0.9f))
+                            .clickable(onClick = onRoleActionClick)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .testTag("header_role_action_button"),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = roleActionLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                color = SparkHeaderNavy,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
                 }
             }
         }

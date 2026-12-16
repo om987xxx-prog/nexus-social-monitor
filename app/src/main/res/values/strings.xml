@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">NEXUS</string>
+    <string name="accessibility_monitor_label">NEXUS Safety &amp; Activity Monitor</string>
+    <string name="accessibility_monitor_description">Helps parents understand social media, video, and search activity for child digital safety reports. Password fields are never read.</string>
 </resources>

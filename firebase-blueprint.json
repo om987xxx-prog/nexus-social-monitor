@@ -1,0 +1,285 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Single-login NEXUS account locking the user's scanned role (CHILD or PARENT).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["CHILD", "PARENT"],
+          "description": "Locked role determined by initial face scan (<16 CHILD, >=16 PARENT)."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User's entered name."
+        },
+        "estimatedAge": {
+          "type": "integer",
+          "description": "Apparent age from initial face scan."
+        },
+        "childCode": {
+          "type": "string",
+          "description": "Optional unique child ID (initials + digits), set once for CHILD accounts."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["userId", "role", "displayName", "estimatedAge", "createdAt", "updatedAt"]
+    },
+    "LinkedChildRef": {
+      "title": "LinkedChildRef",
+      "description": "Reference document stored under a parent account for each linked child ID.",
+      "type": "object",
+      "properties": {
+        "parentUid": {
+          "type": "string",
+          "description": "Parent Firebase Auth UID."
+        },
+        "childCode": {
+          "type": "string",
+          "description": "Unique child ID entered by the parent."
+        },
+        "childName": {
+          "type": "string",
+          "description": "Display name of the linked child."
+        },
+        "linkedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the link was created (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": ["parentUid", "childCode", "childName", "linkedAt"]
+    },
+    "ChildProfile": {
+      "title": "ChildProfile",
+      "description": "Child monitoring profile keyed by unique childCode, holding linked parents and live behavioral usage summary.",
+      "type": "object",
+      "properties": {
+        "childCode": {
+          "type": "string",
+          "description": "Unique child ID (initials + 6 random digits)."
+        },
+        "childUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the child account."
+        },
+        "childName": {
+          "type": "string",
+          "description": "Child's entered name."
+        },
+        "initials": {
+          "type": "string",
+          "description": "Uppercase initials derived from the child's name."
+        },
+        "parentUids": {
+          "type": "array",
+          "description": "UIDs of linked parent accounts."
+        },
+        "usageAccessEnabled": {
+          "type": "boolean",
+          "description": "Whether Android UsageStatsManager access is enabled."
+        },
+        "contentMonitorEnabled": {
+          "type": "boolean",
+          "description": "Whether Accessibility watch/search monitoring is enabled."
+        },
+        "totalScreenMinutesToday": {
+          "type": "integer",
+          "description": "Total foreground minutes recorded today."
+        },
+        "socialMediaMinutesToday": {
+          "type": "integer",
+          "description": "Social media minutes recorded today."
+        },
+        "videoMinutesToday": {
+          "type": "integer",
+          "description": "Video and streaming minutes recorded today."
+        },
+        "searchBrowserMinutesToday": {
+          "type": "integer",
+          "description": "Search engines and browser minutes recorded today."
+        },
+        "topAppsSummary": {
+          "type": "array",
+          "description": "Formatted per-app usage entries."
+        },
+        "recentWatchedItems": {
+          "type": "array",
+          "description": "Recent captured watch titles/creators from monitored apps."
+        },
+        "recentSearchQueries": {
+          "type": "array",
+          "description": "Recent captured search queries from monitored search/social apps."
+        },
+        "behaviorSummary": {
+          "type": "string",
+          "description": "AI-generated behavioral summary for parents."
+        },
+        "behaviorRiskLevel": {
+          "type": "string",
+          "enum": ["LOW", "MODERATE", "ELEVATED"],
+          "description": "Overall risk indicator."
+        },
+        "behaviorSignals": {
+          "type": "array",
+          "description": "Key behavioral themes observed."
+        },
+        "parentTips": {
+          "type": "array",
+          "description": "Recommended parent conversation starters."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "childCode",
+        "childUid",
+        "childName",
+        "initials",
+        "parentUids",
+        "usageAccessEnabled",
+        "contentMonitorEnabled",
+        "totalScreenMinutesToday",
+        "socialMediaMinutesToday",
+        "videoMinutesToday",
+        "searchBrowserMinutesToday",
+        "topAppsSummary",
+        "recentWatchedItems",
+        "recentSearchQueries",
+        "behaviorSummary",
+        "behaviorRiskLevel",
+        "behaviorSignals",
+        "parentTips",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DailyUsageReport": {
+      "title": "DailyUsageReport",
+      "description": "Historical daily usage, watch, and search report for a child.",
+      "type": "object",
+      "properties": {
+        "childCode": {
+          "type": "string",
+          "description": "Unique child ID."
+        },
+        "childUid": {
+          "type": "string",
+          "description": "Child Firebase Auth UID."
+        },
+        "parentUids": {
+          "type": "array",
+          "description": "Denormalized linked parent UIDs."
+        },
+        "reportDate": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD."
+        },
+        "totalScreenMinutes": {
+          "type": "integer",
+          "description": "Total foreground minutes."
+        },
+        "socialMediaMinutes": {
+          "type": "integer",
+          "description": "Social media minutes."
+        },
+        "videoMinutes": {
+          "type": "integer",
+          "description": "Video/streaming minutes."
+        },
+        "searchBrowserMinutes": {
+          "type": "integer",
+          "description": "Search/browser minutes."
+        },
+        "topAppsSummary": {
+          "type": "array",
+          "description": "Per-app usage lines."
+        },
+        "watchedItems": {
+          "type": "array",
+          "description": "Captured watched content lines."
+        },
+        "searchQueries": {
+          "type": "array",
+          "description": "Captured search queries."
+        },
+        "behaviorSummary": {
+          "type": "string",
+          "description": "Behavioral summary for the day."
+        },
+        "behaviorRiskLevel": {
+          "type": "string",
+          "enum": ["LOW", "MODERATE", "ELEVATED"],
+          "description": "Risk level for the day."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "childCode",
+        "childUid",
+        "parentUids",
+        "reportDate",
+        "totalScreenMinutes",
+        "socialMediaMinutes",
+        "videoMinutes",
+        "searchBrowserMinutes",
+        "topAppsSummary",
+        "watchedItems",
+        "searchQueries",
+        "behaviorSummary",
+        "behaviorRiskLevel",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User role & identity document scoped strictly to the owning UID."
+    },
+    "/users/{parentUid}/linked_children/{childCode}": {
+      "schema": { "$ref": "#/entities/LinkedChildRef" },
+      "description": "Parent's subcollection of linked child IDs (unlimited children per parent)."
+    },
+    "/child_profiles/{childCode}": {
+      "schema": { "$ref": "#/entities/ChildProfile" },
+      "description": "Child monitoring profile and live behavioral report indexed by unique childCode."
+    },
+    "/child_profiles/{childCode}/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/DailyUsageReport" },
+      "description": "Daily usage and watch/search history snapshots for Parental Controls."
+    }
+  }
+}

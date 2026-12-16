@@ -1,0 +1,337 @@
+package com.example.ai
+
+import android.graphics.Bitmap
+import android.util.Log
+import com.example.data.BehaviorRiskLevel
+import com.example.data.BehavioralReportInsight
+import com.example.data.CapturedContentEvent
+import com.example.data.MonitoredAppUsage
+import com.example.data.UserRole
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
+import com.squareup.moshi.Types
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+
+private const val TAG = "NexusVisionAI"
+private const val PRIMARY_TIMEOUT_MS = 25_000L
+private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val AGE_ADULT_THRESHOLD = 16
+
+private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
+    "unavailable",
+    "overloaded",
+    "high demand",
+    "resource exhausted",
+    "resource_exhausted",
+    "quota",
+    "rate limit",
+    "too many requests",
+    "deadline exceeded"
+)
+
+data class FaceScanResult(
+    val faceDetected: Boolean,
+    val estimatedAge: Int,
+    val detectedRole: UserRole,
+    val summary: String
+)
+
+/**
+ * Uses Firebase AI Logic (Gemini 4 Hydrogen + 3.5 Flash Lite failover) for:
+ * 1. Face-scan apparent age estimation (<16 CHILD, >=16 PARENT)
+ * 2. Behavioral analysis of monitored social media, video, and search engine activity
+ */
+class NexusVisionAndReportAi {
+
+    private val mapAdapter = OpenAiClientFactory.moshi.adapter<Map<String, Any?>>(
+        Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java)
+    )
+
+    private val faceScanSchema = Schema.obj(
+        properties = mapOf(
+            "faceDetected" to Schema.boolean("True only if a clear human face is visible in the photo."),
+            "estimatedAge" to Schema.integer("Estimated apparent age in years (0 if no face detected)."),
+            "ageGroup" to Schema.enumeration(
+                values = listOf("UNDER_16", "SIXTEEN_OR_OVER"),
+                description = "UNDER_16 if apparent age is strictly below 16; SIXTEEN_OR_OVER if 16 or above."
+            ),
+            "summary" to Schema.string("Brief, neutral 1-sentence observation about face visibility and age estimate.")
+        )
+    )
+
+    private val reportSchema = Schema.obj(
+        properties = mapOf(
+            "overallBehaviorSummary" to Schema.string("2-3 calm, objective sentences summarizing the child's digital habits."),
+            "riskLevel" to Schema.enumeration(
+                values = listOf("LOW", "MODERATE", "ELEVATED"),
+                description = "LOW for balanced safe habits, MODERATE for heavy social/late activity, ELEVATED if harmful/unsafe themes appear."
+            ),
+            "behaviorSignals" to Schema.array(
+                items = Schema.string(),
+                description = "2-4 concise behavioral themes based only on observed apps, watched titles, and searches."
+            ),
+            "parentTips" to Schema.array(
+                items = Schema.string(),
+                description = "2-3 supportive, non-punitive parent conversation tips."
+            )
+        )
+    )
+
+    private fun createModel(
+        modelName: String,
+        level: ThinkingLevel,
+        schema: Schema
+    ): GenerativeModel = Firebase.ai.generativeModel(
+        modelName = modelName,
+        generationConfig = generationConfig {
+            responseMimeType = "application/json"
+            responseSchema = schema
+            maxOutputTokens = 4096
+            thinkingConfig = thinkingConfig {
+                thinkingLevel = level
+            }
+        }
+    )
+
+    private val primaryFaceModel by lazy {
+        createModel("gemini-4-hydrogen", ThinkingLevel.LOW, faceScanSchema)
+    }
+
+    private val fallbackFaceModel by lazy {
+        createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, faceScanSchema)
+    }
+
+    private val primaryReportModel by lazy {
+        createModel("gemini-4-hydrogen", ThinkingLevel.LOW, reportSchema)
+    }
+
+    private val fallbackReportModel by lazy {
+        createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, reportSchema)
+    }
+
+    suspend fun analyzeFaceForAge(bitmap: Bitmap): Result<FaceScanResult> = withContext(Dispatchers.IO) {
+        val scaled = scaleBitmapIfNeeded(bitmap, maxSide = 768)
+        val prompt = content {
+            image(scaled)
+            text(
+                """
+                Carefully inspect this front-camera photo for age verification onboarding in NEXUS.
+                1. Determine whether a real human face is clearly visible. Do NOT accept blank walls, ceilings, objects, or covered faces.
+                2. If a human face is visible, estimate the person's apparent age in years honestly and objectively.
+                3. Classify ageGroup as UNDER_16 when estimatedAge < 16, or SIXTEEN_OR_OVER when estimatedAge >= 16.
+                Return ONLY valid JSON matching the schema.
+                """.trimIndent()
+            )
+        }
+
+        try {
+            val jsonText = runWithFallback(primaryFaceModel, fallbackFaceModel) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+
+            if (jsonText.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("Face scan returned an empty response."))
+            }
+            val parsed = mapAdapter.fromJson(jsonText)
+                ?: return@withContext Result.failure(IllegalStateException("Could not parse face scan response."))
+
+            val faceDetected = parsed["faceDetected"] as? Boolean ?: false
+            val estimatedAge = (parsed["estimatedAge"] as? Number)?.toInt()?.coerceIn(0, 120) ?: 0
+            val ageGroupRaw = (parsed["ageGroup"] as? String)?.trim().orEmpty()
+            val summary = (parsed["summary"] as? String)?.trim().orEmpty()
+                .ifBlank { if (faceDetected) "Face verified cleanly." else "No clear face detected." }
+
+            if (!faceDetected || estimatedAge <= 0) {
+                return@withContext Result.success(
+                    FaceScanResult(
+                        faceDetected = false,
+                        estimatedAge = 0,
+                        detectedRole = UserRole.CHILD,
+                        summary = summary.ifBlank { "Please center your face clearly in good lighting and scan again." }
+                    )
+                )
+            }
+
+            val isAdult = if (ageGroupRaw == "SIXTEEN_OR_OVER") {
+                estimatedAge >= AGE_ADULT_THRESHOLD || ageGroupRaw == "SIXTEEN_OR_OVER"
+            } else {
+                estimatedAge >= AGE_ADULT_THRESHOLD
+            }
+            val role = if (isAdult && estimatedAge >= AGE_ADULT_THRESHOLD) UserRole.PARENT else UserRole.CHILD
+            Result.success(
+                FaceScanResult(
+                    faceDetected = true,
+                    estimatedAge = estimatedAge,
+                    detectedRole = role,
+                    summary = summary
+                )
+            )
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Face scan timed out", e)
+            Result.failure(Exception("Face verification timed out. Please try again in good lighting."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Face scan analysis failed", e)
+            Result.failure(Exception(e.localizedMessage ?: "Face scan failed. Please check connection and retry."))
+        }
+    }
+
+    suspend fun analyzeChildBehavior(
+        childName: String,
+        apps: List<MonitoredAppUsage>,
+        watchedItems: List<CapturedContentEvent>,
+        searchQueries: List<CapturedContentEvent>
+    ): Result<BehavioralReportInsight> = withContext(Dispatchers.IO) {
+        if (apps.isEmpty() && watchedItems.isEmpty() && searchQueries.isEmpty()) {
+            return@withContext Result.success(
+                BehavioralReportInsight(
+                    summary = "Monitoring is connected for $childName, but no social media, video, or search activity has been recorded yet today.",
+                    riskLevel = BehaviorRiskLevel.LOW,
+                    signals = listOf("Waiting for daily app and content activity"),
+                    parentTips = listOf("Make sure Usage Access and Accessibility Monitor are both turned on on the child device.")
+                )
+            )
+        }
+
+        val appsBlock = apps.take(15).joinToString("\n") {
+            "- ${it.appName} [${it.category.displayName}]: ${it.minutesUsed}m across ${it.launchCount} opens"
+        }.ifBlank { "None recorded yet." }
+
+        val watchBlock = watchedItems.take(20).joinToString("\n") {
+            "- [${it.appName}] ${it.content}"
+        }.ifBlank { "None captured yet." }
+
+        val searchBlock = searchQueries.take(20).joinToString("\n") {
+            "- [${it.appName}] searched: ${it.content}"
+        }.ifBlank { "None captured yet." }
+
+        val prompt = """
+            You are NEXUS Parental Insights, analyzing real device usage, watched content titles, and search queries for a child ($childName).
+            Provide an objective, calm, child-safe behavioral report for their parent. Do NOT invent apps, searches, or videos not listed below.
+            Highlight:
+            - Social media, video/streaming, and search habits
+            - Interests or mood/attention themes visible from watched titles and searches
+            - Any potential safety flags (cyberbullying, mature themes, risky challenges, self-harm, excessive doomscrolling) -> raise riskLevel to MODERATE or ELEVATED accordingly.
+            
+            Apps Used Today:
+            $appsBlock
+            
+            Watched / Viewed Content Titles:
+            $watchBlock
+            
+            Search Queries:
+            $searchBlock
+            
+            Return ONLY valid JSON matching the schema.
+        """.trimIndent()
+
+        try {
+            val jsonText = runWithFallback(primaryReportModel, fallbackReportModel) { model ->
+                val buffer = StringBuilder()
+                model.generateContentStream(prompt).collect { chunk ->
+                    buffer.append(chunk.text.orEmpty())
+                }
+                buffer.toString()
+            }
+            if (jsonText.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("AI report returned an empty response."))
+            }
+            val parsed = mapAdapter.fromJson(jsonText)
+                ?: return@withContext Result.failure(IllegalStateException("Could not parse behavioral insight JSON."))
+
+            val summary = (parsed["overallBehaviorSummary"] as? String)?.trim().orEmpty()
+                .ifBlank { "Summary generated from recorded app and content activity." }
+                .take(950)
+            val risk = BehaviorRiskLevel.fromWire(parsed["riskLevel"] as? String)
+            val signals = (parsed["behaviorSignals"] as? List<*>)
+                ?.mapNotNull { (it as? String)?.trim()?.takeIf(String::isNotEmpty)?.take(220) }
+                ?.take(8)
+                .orEmpty()
+            val tips = (parsed["parentTips"] as? List<*>)
+                ?.mapNotNull { (it as? String)?.trim()?.takeIf(String::isNotEmpty)?.take(220) }
+                ?.take(8)
+                .orEmpty()
+
+            Result.success(
+                BehavioralReportInsight(
+                    summary = summary,
+                    riskLevel = risk,
+                    signals = signals,
+                    parentTips = tips
+                )
+            )
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Behavior insight timed out", e)
+            Result.failure(Exception("Report analysis timed out. Please try again."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Behavior insight failed", e)
+            Result.failure(Exception(e.localizedMessage ?: "Couldn't generate AI behavioral insights."))
+        }
+    }
+
+    private fun isTransientAiFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) return true
+        if (e is ServerException) {
+            val msg = e.message.orEmpty().lowercase()
+            if ("app check" in msg || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg) ||
+                TRANSIENT_SERVER_ERROR_PHRASES.any { it in msg }
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithFallback(
+        primary: GenerativeModel,
+        fallback: GenerativeModel,
+        block: suspend (GenerativeModel) -> T
+    ): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientAiFailure(e)) throw e
+            Log.w(TAG, "Primary model hit transient error; falling back", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+    }
+
+    private fun scaleBitmapIfNeeded(source: Bitmap, maxSide: Int): Bitmap {
+        val width = source.width
+        val height = source.height
+        if (width <= maxSide && height <= maxSide) return source
+        val scale = maxSide.toFloat() / maxOf(width, height).toFloat()
+        val newW = (width * scale).toInt().coerceAtLeast(1)
+        val newH = (height * scale).toInt().coerceAtLeast(1)
+        return Bitmap.createScaledBitmap(source, newW, newH, true)
+    }
+}

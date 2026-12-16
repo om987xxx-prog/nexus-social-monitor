@@ -191,4 +191,60 @@ class ExampleUnitTest {
         assertEquals(listOf(AiConfig.OPENROUTER_CHAT_URL, AiConfig.OPENROUTER_CHAT_URL), seenUrls)
         assertEquals(listOf(AiConfig.OPENROUTER_PRIMARY_MODEL, AiConfig.OPENROUTER_FREE_MODEL), seenModels)
     }
+
+    @Test
+    fun childIdGenerator_buildsValidInitialsAndRandomDigits() {
+        val (code1, init1) = com.example.data.ChildIdGenerator.generateUniqueChildCode("Aarav Sharma")
+        assertEquals("AS", init1)
+        assertTrue(code1.startsWith("AS-"))
+        assertTrue(com.example.data.ChildIdGenerator.isValidCode(code1))
+
+        val (code2, init2) = com.example.data.ChildIdGenerator.generateUniqueChildCode("Maya")
+        assertEquals("MA", init2)
+        assertTrue(com.example.data.ChildIdGenerator.isValidCode(code2))
+        assertTrue(com.example.data.ChildIdGenerator.isValidCode(" as-123456 "))
+        assertFalse(com.example.data.ChildIdGenerator.isValidCode("BAD"))
+    }
+
+    @Test
+    fun appCategoryClassifier_and_reportCodec_roundTripCorrectly() {
+        assertEquals(
+            com.example.data.MonitoredAppCategory.SOCIAL_MEDIA,
+            com.example.monitor.AppCategoryClassifier.classify("com.instagram.android")
+        )
+        assertEquals(
+            com.example.data.MonitoredAppCategory.VIDEO_STREAMING,
+            com.example.monitor.AppCategoryClassifier.classify("com.google.android.youtube")
+        )
+        assertEquals(
+            com.example.data.MonitoredAppCategory.SEARCH_BROWSER,
+            com.example.monitor.AppCategoryClassifier.classify("com.android.chrome")
+        )
+        assertTrue(com.example.monitor.AppCategoryClassifier.isContentCaptureTarget("com.zhiliaoapp.musically"))
+        assertEquals(
+            "solar system facts",
+            com.example.monitor.AppCategoryClassifier.extractSearchQueryFromUrlOrInput(
+                "https://www.google.com/search?q=solar+system+facts"
+            )
+        )
+        assertEquals(
+            null,
+            com.example.monitor.AppCategoryClassifier.extractSearchQueryFromUrlOrInput("www.example.com")
+        )
+
+        val appItem = com.example.data.MonitoredAppUsage(
+            packageName = "com.instagram.android",
+            appName = "Instagram",
+            category = com.example.data.MonitoredAppCategory.SOCIAL_MEDIA,
+            minutesUsed = 35L,
+            launchCount = 6,
+            lastUsedTimeMs = 1000L
+        )
+        val encoded = com.example.data.ReportCodec.encodeAppUsage(appItem)
+        val decoded = com.example.data.ReportCodec.decodeAppUsage(encoded)!!
+        assertEquals("Instagram", decoded.appName)
+        assertEquals(com.example.data.MonitoredAppCategory.SOCIAL_MEDIA, decoded.category)
+        assertEquals(35L, decoded.minutesUsed)
+        assertEquals(6, decoded.launchCount)
+    }
 }
