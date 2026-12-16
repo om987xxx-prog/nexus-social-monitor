@@ -1,0 +1,240 @@
+/* NEXUS KindSpace Browser Overlay — Scoped Grammarly-Style Shield & Popover */
+.nexus-ext-badge {
+  position: fixed !important;
+  z-index: 2147483646 !important;
+  display: none;
+  align-items: center !important;
+  gap: 6px !important;
+  height: 26px !important;
+  padding: 0 10px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid #cbd9e1 !important;
+  background: #ffffff !important;
+  color: #143642 !important;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  box-shadow: 0 4px 12px rgba(20, 54, 66, 0.16) !important;
+  transition: transform 0.16s ease, border-color 0.2s ease, background-color 0.2s ease !important;
+}
+
+.nexus-ext-badge:hover {
+  transform: translateY(-1px) !important;
+}
+
+.nexus-ext-dot {
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 50% !important;
+  background: #0d7a7f !important;
+  flex-shrink: 0 !important;
+}
+
+.nexus-ext-badge[data-status="SAFE"] {
+  border-color: #34a853 !important;
+  background: #f0fbf4 !important;
+  color: #136f33 !important;
+}
+.nexus-ext-badge[data-status="SAFE"] .nexus-ext-dot {
+  background: #239b47 !important;
+}
+
+.nexus-ext-badge[data-status="CAUTION"] {
+  border-color: #e69d00 !important;
+  background: #fff9e8 !important;
+  color: #825200 !important;
+}
+.nexus-ext-badge[data-status="CAUTION"] .nexus-ext-dot {
+  background: #e69d00 !important;
+}
+
+.nexus-ext-badge[data-status="BLOCKED"],
+.nexus-ext-badge[data-status="CRISIS"] {
+  border-color: #d93025 !important;
+  background: #fff1f0 !important;
+  color: #a51d14 !important;
+}
+.nexus-ext-badge[data-status="BLOCKED"] .nexus-ext-dot,
+.nexus-ext-badge[data-status="CRISIS"] .nexus-ext-dot {
+  background: #d93025 !important;
+}
+
+@keyframes nexus-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+
+.nexus-ext-shake {
+  animation: nexus-shake 0.36s ease !important;
+}
+
+.nexus-ext-popover {
+  position: fixed !important;
+  z-index: 2147483647 !important;
+  background: #ffffff !important;
+  color: #143642 !important;
+  border: 1.5px solid #cfe3e8 !important;
+  border-radius: 18px !important;
+  padding: 14px !important;
+  box-shadow: 0 14px 36px rgba(18, 48, 66, 0.22) !important;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
+  text-align: left !important;
+  box-sizing: border-box !important;
+}
+
+.nexus-ext-pop-header {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+  margin-bottom: 6px !important;
+}
+
+.nexus-ext-kicker {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.06em !important;
+  color: #0d7a7f !important;
+}
+
+.nexus-ext-title {
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  color: #174587 !important;
+  margin-top: 2px !important;
+}
+
+.nexus-ext-title.status-blocked,
+.nexus-ext-title.status-crisis {
+  color: #b42318 !important;
+}
+
+.nexus-ext-close {
+  border: none !important;
+  background: #eef5f7 !important;
+  color: #143642 !important;
+  width: 26px !important;
+  height: 26px !important;
+  border-radius: 50% !important;
+  font-size: 16px !important;
+  line-height: 1 !important;
+  cursor: pointer !important;
+  flex-shrink: 0 !important;
+}
+
+.nexus-ext-desc {
+  margin: 0 0 8px 0 !important;
+  font-size: 12.5px !important;
+  line-height: 1.45 !important;
+  color: #324f5a !important;
+}
+
+.nexus-ext-chips {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  margin-bottom: 8px !important;
+}
+
+.nexus-ext-flag-chip {
+  display: inline-block !important;
+  padding: 2px 8px !important;
+  border-radius: 999px !important;
+  background: #ffe9e7 !important;
+  color: #a51d14 !important;
+  font-size: 11px !important;
+  font-weight: 700 !important;
+}
+
+.nexus-ext-subhead {
+  font-size: 11px !important;
+  font-weight: 700 !important;
+  color: #174587 !important;
+  margin: 6px 0 !important;
+}
+
+.nexus-ext-rewrite-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 6px !important;
+}
+
+.nexus-ext-rewrite-btn {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  gap: 3px !important;
+  width: 100% !important;
+  padding: 8px 10px !important;
+  border-radius: 12px !important;
+  border: 1px solid #b8e4dc !important;
+  background: #ebf9f6 !important;
+  color: #143642 !important;
+  cursor: pointer !important;
+  text-align: left !important;
+  font-family: inherit !important;
+}
+
+.nexus-ext-rewrite-btn:hover {
+  background: #d7f3ed !important;
+  border-color: #0d7a7f !important;
+}
+
+.nexus-ext-style-pill {
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  color: #0d7a7f !important;
+  text-transform: uppercase !important;
+}
+
+.nexus-ext-rewrite-text {
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1.35 !important;
+}
+
+.nexus-ext-mask-btn,
+.nexus-ext-ai-btn {
+  width: 100% !important;
+  margin-top: 8px !important;
+  padding: 8px 10px !important;
+  border-radius: 999px !important;
+  border: 1.5px solid #0d7a7f !important;
+  background: #ffffff !important;
+  color: #0d7a7f !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+}
+
+.nexus-ext-mask-btn:hover,
+.nexus-ext-ai-btn:hover {
+  background: #e9f7f7 !important;
+}
+
+.nexus-ext-crisis-box {
+  background: #fff1f0 !important;
+  border: 1px solid #f5b7b1 !important;
+  border-radius: 12px !important;
+  padding: 8px 10px !important;
+  margin-top: 6px !important;
+}
+
+.nexus-ext-crisis-title {
+  font-size: 11.5px !important;
+  font-weight: 800 !important;
+  color: #a51d14 !important;
+  margin-bottom: 4px !important;
+}
+
+.nexus-ext-helpline-row {
+  font-size: 11px !important;
+  color: #4a1c17 !important;
+  line-height: 1.4 !important;
+}

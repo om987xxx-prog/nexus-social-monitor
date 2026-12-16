@@ -126,3 +126,11 @@ A pre-built APK is saved at `apk/nexus-debug.apk`. To rebuild locally:
 ```bash
 ./gradlew :app:assembleDebug
 ```
+
+### Installing the Browser Extensions (Chromium & Gecko)
+- **Chromium (Chrome / Edge / Brave / Opera):** Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and select `extensions/chromium`.
+- **Gecko (Firefox 109+ / Zen / LibreWolf):** Open `about:debugging#/runtime/this-firefox`, click **Load Temporary Add-on…**, and select `extensions/gecko/manifest.json`.
+
+### Opening the Landing Page
+Open `landing/index.html` in any browser (or serve `landing/` statically) to explore real-life bullying/scam/crisis examples and try the live Grammarly-style blocker sandbox.
+

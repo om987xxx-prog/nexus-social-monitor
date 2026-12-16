@@ -1,0 +1,275 @@
+:root {
+  --teal: #0d7a7f;
+  --navy: #174587;
+  --ink: #143642;
+  --muted: #526e78;
+  --bg: #f4fafb;
+  --card: #ffffff;
+  --aqua: #daf2f4;
+  --mint: #dff7f0;
+  --danger-bg: #fff1f0;
+  --danger-text: #b42318;
+  --warn-bg: #fff9e8;
+  --warn-text: #8a5600;
+  --safe-bg: #eefbf3;
+  --safe-text: #136f33;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  width: 344px;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.popup-shell {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.shield-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--teal), var(--navy));
+  color: #fff;
+  font-weight: 900;
+  font-size: 18px;
+  display: grid;
+  place-items: center;
+}
+
+.header h1 {
+  margin: 0;
+  font-size: 16px;
+  color: var(--navy);
+}
+
+.subtitle {
+  margin: 0;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.engine-pill {
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--aqua);
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.card {
+  background: var(--card);
+  border: 1px solid #d5e7ec;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.muted {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.switch {
+  position: relative;
+  width: 42px;
+  height: 24px;
+  flex-shrink: 0;
+}
+
+.switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.slider {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #c5d6dc;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.slider::before {
+  content: "";
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  left: 3px;
+  top: 3px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+
+.switch input:checked + .slider {
+  background: var(--teal);
+}
+
+.switch input:checked + .slider::before {
+  transform: translateX(18px);
+}
+
+.strictness-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.segmented {
+  display: inline-flex;
+  background: #edf5f7;
+  border-radius: 999px;
+  padding: 2px;
+}
+
+.seg-btn {
+  border: none;
+  background: transparent;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.seg-btn.active {
+  background: var(--teal);
+  color: #fff;
+}
+
+.stats-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.stat-box {
+  background: var(--card);
+  border: 1px solid #d5e7ec;
+  border-radius: 12px;
+  padding: 8px 6px;
+  text-align: center;
+}
+
+.stat-num {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--navy);
+}
+
+.stat-label {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+textarea,
+input[type="password"] {
+  width: 100%;
+  border: 1px solid #c9dce2;
+  border-radius: 10px;
+  padding: 7px 9px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  resize: vertical;
+}
+
+.tester-result {
+  padding: 7px 9px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  background: #f1f7f8;
+}
+
+.tester-result.status-safe {
+  background: var(--safe-bg);
+  color: var(--safe-text);
+}
+
+.tester-result.status-caution {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.tester-result.status-blocked,
+.tester-result.status-crisis {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.key-row {
+  display: flex;
+  gap: 6px;
+}
+
+.btn-secondary {
+  border: none;
+  border-radius: 10px;
+  background: var(--teal);
+  color: #fff;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 0 12px;
+  cursor: pointer;
+}
+
+.footer {
+  font-size: 10.5px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.link-btn {
+  border: none;
+  background: transparent;
+  color: var(--teal);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: underline;
+}

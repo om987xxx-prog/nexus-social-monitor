@@ -1,0 +1,55 @@
+{
+  "manifest_version": 3,
+  "name": "NEXUS — KindSpace Safety Guard",
+  "version": "1.0.0",
+  "description": "Real-time Grammarly-style tone checker & harassment blocker for Firefox / Gecko browsers. Blocks cyberbullying, cruelty, and private info leaks before posting.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "nexus-kindspace@nexus.app",
+      "strict_min_version": "109.0"
+    }
+  },
+  "permissions": [
+    "storage",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://openrouter.ai/*",
+    "https://api.openai.com/*"
+  ],
+  "background": {
+    "scripts": [
+      "background.js"
+    ]
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "NEXUS KindSpace Guard (Gecko)",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "guardrails.js",
+        "content.js"
+      ],
+      "css": [
+        "overlay.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

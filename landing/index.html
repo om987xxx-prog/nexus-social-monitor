@@ -1,0 +1,329 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEXUS — KindSpace App &amp; Browser Safety Extensions</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark">N</span>
+        <span>
+          <strong>NEXUS</strong>
+          <small>Nurturing Empathy, eXpression, Understanding &amp; Support</small>
+        </span>
+      </a>
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#demo">Live Demo</a>
+        <a href="#examples">Real-Life Examples</a>
+        <a href="#app-features">Android App</a>
+        <a href="#extensions">Browser Extensions</a>
+        <a href="#helplines">Helplines</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="pill-tag">Theme J2 · KindSpace Digital Safety Companion</div>
+          <h1>Stop online cruelty <em>before</em> it gets sent.</h1>
+          <p class="hero-lead">
+            <strong>NEXUS</strong> pairs an offline-ready Android companion app with Grammarly-style
+            <strong>Chromium</strong> and <strong>Gecko (Firefox)</strong> browser extensions. When a comment,
+            DM, or reply turns rude, harassing, or unsafe, NEXUS pauses the send button and suggests calmer ways to say it.
+          </p>
+          <div class="hero-actions">
+            <a href="#demo" class="btn btn-primary">Try Live Extension Demo</a>
+            <a href="#extensions" class="btn btn-outline">Install Chromium / Gecko Extension</a>
+          </div>
+          <div class="trust-strip">
+            <span>✓ Blocks bullying in English, Hindi, Hinglish &amp; Marathi</span>
+            <span>✓ Auto-masks phone numbers, OTPs &amp; emails</span>
+            <span>✓ Built-in Indian Helplines: 1098 · 1930 · 14416</span>
+          </div>
+        </div>
+
+        <div class="hero-visual card-elevated" aria-label="How NEXUS blocks rude messages">
+          <div class="mock-bar">
+            <span class="dot red"></span><span class="dot amber"></span><span class="dot green"></span>
+            <span class="mock-url">class-project-chat · browser composer</span>
+          </div>
+          <div class="mock-body">
+            <div class="mock-label">Typing a heated comment...</div>
+            <div class="mock-bubble rude">
+              "ur so dumb, nobody wants u in this project 🙄"
+            </div>
+            <div class="mock-shield-alert">
+              <strong>🛑 Blocked by NEXUS Guard</strong>
+              <p>Harassment detected ("ur so dumb"). Sending paused before anyone gets hurt.</p>
+            </div>
+            <div class="mock-rewrite-label">1-Click Calmer Rewrite:</div>
+            <div class="mock-bubble kind">
+              "I see this differently—can we try another approach together?"
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Live Interactive Playground -->
+    <section id="demo" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="kicker">Interactive Grammarly-Style Simulator</span>
+          <h2>Test how the NEXUS Browser Extension works live</h2>
+          <p>
+            Click a real-life scenario chip or type your own message in the comment box below.
+            Notice how rude or harassing drafts physically block the <strong>Post Comment</strong> button until you soften them!
+          </p>
+        </div>
+
+        <div class="preset-row" role="group" aria-label="Real-life demo scenarios">
+          <button type="button" class="preset-btn" data-text="ur so dumb, nobody wants u on our team">Harassing Comment</button>
+          <button type="button" class="preset-btn" data-text="chup kar idiot, tuzya sarkhe losers kashala yetat">Hinglish / Marathi Taunt</button>
+          <button type="button" class="preset-btn" data-text="URGENT! Free laptop ONLY TODAY! Click link and send OTP 482910 and phone 9876543210">Viral Scam + PII Leak</button>
+          <button type="button" class="preset-btn" data-text="I can't take this anymore, mujhe mar jana hai">Crisis / Distress Signal</button>
+          <button type="button" class="preset-btn" data-text="Great slides! Could we adjust the chart font before class?">Friendly Feedback</button>
+        </div>
+
+        <div class="demo-stage">
+          <div class="composer-card">
+            <div class="composer-top">
+              <strong>Social Post / Class Forum Comment Box</strong>
+              <label class="strict-toggle">
+                <input type="checkbox" id="demoStrictToggle" />
+                <span>Strict Mode</span>
+              </label>
+            </div>
+
+            <div class="composer-wrap">
+              <textarea
+                id="demoComposer"
+                rows="4"
+                placeholder="Type any comment, DM, or reply here (English, Hindi, Hinglish, or Marathi)..."
+              ></textarea>
+              <button type="button" id="demoBadge" class="inline-shield status-empty">
+                <span class="shield-dot"></span>
+                <span id="demoBadgeText">NEXUS Ready</span>
+              </button>
+            </div>
+
+            <div class="composer-footer">
+              <span id="demoStatusHint" class="muted-text">Grammarly-style live tone guard is active.</span>
+              <button type="button" id="demoPostBtn" class="btn btn-primary">Post Comment</button>
+            </div>
+
+            <div id="demoPostedLog" class="posted-banner" hidden></div>
+          </div>
+
+          <aside id="demoInspector" class="inspector-card">
+            <div class="inspector-kicker">NEXUS Live Popover</div>
+            <h3 id="demoPopTitle">Ready to protect your chat</h3>
+            <p id="demoPopDesc">Start typing or pick a preset scenario above to inspect how NEXUS checks tone, masks private details, and stops harassment.</p>
+            <div id="demoFlagChips" class="flag-chips"></div>
+            <div id="demoPiiAction"></div>
+            <div id="demoRewrites" class="rewrite-stack"></div>
+            <div id="demoCrisisHelplines" class="crisis-panel" hidden></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- Real-Life Examples -->
+    <section id="examples" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="kicker">Real-Life Scenarios</span>
+          <h2>Built for real situations students face every day</h2>
+          <p>How the NEXUS Android App and Browser Extensions protect kids in school chats, gaming servers, and social feeds.</p>
+        </div>
+
+        <div class="examples-grid">
+          <article class="example-card">
+            <div class="example-badge badge-block">Scenario 1 · Class Group &amp; Video Comments</div>
+            <h3>Stopping a heated put-down in seconds</h3>
+            <div class="ex-before">
+              <strong>Typed Draft (Blocked):</strong>
+              <p>"You're pathetic and ruined our whole presentation, shut up loser!"</p>
+            </div>
+            <div class="ex-arrow">↓ NEXUS Extension blocks "Send / Enter" &amp; suggests:</div>
+            <div class="ex-after">
+              <strong>Kinder Alternative Applied:</strong>
+              <p>"I'm frustrated about how the slides turned out. Can we fix them together before tomorrow?"</p>
+            </div>
+            <p class="ex-outcome"><strong>Real-world result:</strong> Prevents public humiliation and turns an argument into teamwork.</p>
+          </article>
+
+          <article class="example-card">
+            <div class="example-badge badge-multi">Scenario 2 · Hinglish &amp; Marathi Peer Taunts</div>
+            <h3>Catching regional mixed-language bullying</h3>
+            <div class="ex-before">
+              <strong>Received / Typed in Hinglish &amp; Marathi:</strong>
+              <p>"Bakwas band kar bewakoof, tuzya sarkhe losers group madhe nako!"</p>
+            </div>
+            <div class="ex-arrow">↓ Caught by Multilingual Guardrails (App + Extension):</div>
+            <div class="ex-after">
+              <strong>Action Taken:</strong>
+              <p>Blocks toxic reply &amp; in the NEXUS Android App explains the manipulation signal calmly with safe next steps.</p>
+            </div>
+            <p class="ex-outcome"><strong>Real-world result:</strong> Protects Indian students where English-only profanity filters miss mixed-language abuse.</p>
+          </article>
+
+          <article class="example-card">
+            <div class="example-badge badge-scam">Scenario 3 · Viral Forward &amp; OTP Privacy Trap</div>
+            <h3>Checking "Is This True?" &amp; hiding phone/OTPs</h3>
+            <div class="ex-before">
+              <strong>Suspicious Forward:</strong>
+              <p>"URGENT! Govt free tablet giveaway—send OTP 482910 &amp; call 9876543210 or account closes!"</p>
+            </div>
+            <div class="ex-arrow">↓ Android "Is This True?" + Extension PII Mask:</div>
+            <div class="ex-after">
+              <strong>Protection Triggered:</strong>
+              <p>Flags scam urgency, masks <code>[PHONE]</code> and <code>[PRIVATE_CODE]</code> on-device before AI inspection, and warns not to forward.</p>
+            </div>
+            <p class="ex-outcome"><strong>Real-world result:</strong> Stops phishing leaks and teaches fact-checking before forwarding rumors.</p>
+          </article>
+
+          <article class="example-card">
+            <div class="example-badge badge-crisis">Scenario 4 · Quiet Emotional Distress (Offline)</div>
+            <h3>Immediate care even when Wi-Fi or AI fails</h3>
+            <div class="ex-before">
+              <strong>Distress Signal:</strong>
+              <p>"Everyone hates me, mujhe mar jana hai, I can't take this anymore."</p>
+            </div>
+            <div class="ex-arrow">↓ On-Device Crisis Fallback (Zero Internet Needed):</div>
+            <div class="ex-after">
+              <strong>Immediate Support &amp; Helplines:</strong>
+              <p>Shows calm supportive guidance plus 1-tap dial cards for <strong>1098 (CHILDLINE)</strong>, <strong>14416 (Tele-MANAS)</strong>, <strong>1930</strong> &amp; <strong>112</strong>.</p>
+            </div>
+            <p class="ex-outcome"><strong>Real-world result:</strong> A child in distress never sees a cold API error—real help is always one tap away.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Android App Pillars -->
+    <section id="app-features" class="section section-alt">
+      <div class="container">
+        <div class="section-header">
+          <span class="kicker">Mobile Companion</span>
+          <h2>Inside the NEXUS Android App</h2>
+          <p>Designed for students in Grades 6–8 with privacy-first guardrails and parent verification support.</p>
+        </div>
+
+        <div class="features-grid">
+          <div class="feature-tile">
+            <h4>1. Check (Text + Screenshot + Misinformation)</h4>
+            <p>Inspect pasted chats or screenshots via Android's zero-permission Photo Picker. Switch seamlessly between <em>Tone &amp; Bullying</em> and <em>"Is This True?"</em> rumor verification.</p>
+          </div>
+          <div class="feature-tile">
+            <h4>2. Rewrite Coach</h4>
+            <p>Turns angry drafts into 3 natural options across 7 tones (Kinder, Clearer, Shorter, Respectful, Constructive, Confident, Neutral) while blocking harmful requests.</p>
+          </div>
+          <div class="feature-tile">
+            <h4>3. Support, Breathing &amp; Helplines</h4>
+            <p>Empathetic AI chat with strict safety boundaries, interactive 4-cycle calm breathing timer, trusted-adult scripts, and 1-tap Indian &amp; global emergency dialing.</p>
+          </div>
+          <div class="feature-tile">
+            <h4>4. Learn &amp; Interactive Stories</h4>
+            <p>10 digital ethics modules, balanced quiz practice, and 3 offline <em>Choose-Your-Path</em> stories covering group chat bullying, fake forwards, and secrecy pressure.</p>
+          </div>
+          <div class="feature-tile">
+            <h4>5. On-Device PII &amp; Injection Shield</h4>
+            <p>Automatically masks phone numbers, emails, Aadhaar-like IDs, OTPs, UPI IDs, and addresses locally before calling AI, and isolates pasted text in <code>&lt;UNTRUSTED_TEXT&gt;</code> tags.</p>
+          </div>
+          <div class="feature-tile">
+            <h4>6. Zero Permanent Chat Storage</h4>
+            <p>Chats and message checks stay in active memory only and can be wiped instantly from the Privacy sheet. Offline lessons, stories, and crisis helplines always work.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Browser Extensions Setup -->
+    <section id="extensions" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="kicker">Two Dedicated Browser Engines</span>
+          <h2>Install the Chromium or Gecko Browser Extension</h2>
+          <p>Both extensions share the exact same real-time blocker and calm rewrite UI while following each engine's native Manifest V3 architecture.</p>
+        </div>
+
+        <div class="engines-grid">
+          <div class="engine-card">
+            <div class="engine-header">
+              <span class="engine-tag">Chromium Engine</span>
+              <span class="engine-browsers">Chrome · Edge · Brave · Opera · Arc</span>
+            </div>
+            <h3><code>extensions/chromium/</code></h3>
+            <ul>
+              <li>Manifest V3 with native <code>background.service_worker</code></li>
+              <li>Intercepts <code>Enter</code>, <code>Ctrl+Enter</code>, form submits, and Send/Post/Comment button clicks</li>
+              <li>Supports standard inputs, textareas, and React/rich <code>contenteditable</code> composers</li>
+            </ul>
+            <div class="install-steps">
+              <strong>How to load in Chrome / Edge / Brave:</strong>
+              <ol>
+                <li>Open <code>chrome://extensions</code> (or <code>edge://extensions</code>)</li>
+                <li>Turn on <strong>Developer mode</strong> (top right)</li>
+                <li>Click <strong>Load unpacked</strong> and select the <code>extensions/chromium</code> folder</li>
+              </ol>
+            </div>
+          </div>
+
+          <div class="engine-card">
+            <div class="engine-header">
+              <span class="engine-tag gecko">Gecko Engine</span>
+              <span class="engine-browsers">Firefox 109+ · Zen · LibreWolf · Waterfox</span>
+            </div>
+            <h3><code>extensions/gecko/</code></h3>
+            <ul>
+              <li>Firefox WebExtension MV3 with <code>browser_specific_settings.gecko</code> ID</li>
+              <li>Uses Gecko-compatible <code>background.scripts</code> and universal <code>browser.*</code> APIs</li>
+              <li>Runs completely locally on-device with optional OpenRouter/OpenAI key support</li>
+            </ul>
+            <div class="install-steps">
+              <strong>How to load in Firefox / Gecko browsers:</strong>
+              <ol>
+                <li>Open <code>about:debugging#/runtime/this-firefox</code></li>
+                <li>Click <strong>Load Temporary Add-on…</strong></li>
+                <li>Select <code>extensions/gecko/manifest.json</code></li>
+              </ol>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Helplines Footer Banner -->
+    <section id="helplines" class="section helpline-band">
+      <div class="container">
+        <h2>Always-Available Real Help</h2>
+        <p>Technology can guide a pause, but real people keep you safe. Save these free helplines:</p>
+        <div class="helpline-cards">
+          <div class="h-card"><strong>1098</strong><span>CHILDLINE India (24/7 Children Help)</span></div>
+          <div class="h-card"><strong>1930</strong><span>National Cybercrime Helpline</span></div>
+          <div class="h-card"><strong>14416</strong><span>Tele-MANAS Mental Health (24/7)</span></div>
+          <div class="h-card"><strong>112 / 911 / 999</strong><span>Immediate Physical Emergency</span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span><strong>NEXUS</strong> — Nurturing Empathy, eXpression, Understanding &amp; Support</span>
+      <span>Built for Theme J2 KindSpace · Android APK + Chromium &amp; Gecko Extensions</span>
+    </div>
+  </footer>
+
+  <script src="guardrails.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

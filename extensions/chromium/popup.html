@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEXUS KindSpace Guard</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="popup-shell">
+    <header class="header">
+      <div class="brand-row">
+        <div class="shield-badge">N</div>
+        <div>
+          <h1>NEXUS Guard</h1>
+          <p class="subtitle">Nurturing Empathy &amp; Safe Chats</p>
+        </div>
+      </div>
+      <span id="engineBadge" class="engine-pill">Chromium</span>
+    </header>
+
+    <section class="card toggle-card">
+      <div class="row-between">
+        <div>
+          <strong>Live Checking &amp; Blocking</strong>
+          <div class="muted">Flags &amp; blocks rude comments before posting</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="enabledToggle" checked />
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="strictness-row">
+        <span class="muted">Strictness:</span>
+        <div class="segmented" role="group" aria-label="Strictness level">
+          <button type="button" id="modeBalanced" class="seg-btn active" data-mode="balanced">Balanced</button>
+          <button type="button" id="modeStrict" class="seg-btn" data-mode="strict">Strict</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="stats-grid">
+      <div class="stat-box">
+        <div class="stat-num" id="statBlocked">0</div>
+        <div class="stat-label">Harassment Blocked</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statRewritten">0</div>
+        <div class="stat-label">Kinder Rewrites</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-num" id="statPii">0</div>
+        <div class="stat-label">PII Masked</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <label class="field-label" for="liveTester">Quick Tone Sandbox (Try It Here)</label>
+      <textarea id="liveTester" rows="2" placeholder="Try typing a mean comment or friendly note..."></textarea>
+      <div id="testerResult" class="tester-result status-empty">Type above to see instant blocking &amp; rewrites.</div>
+    </section>
+
+    <section class="card">
+      <label class="field-label" for="apiKeyInput">Optional OpenRouter / OpenAI Key (Custom Rewrites)</label>
+      <div class="key-row">
+        <input id="apiKeyInput" type="password" placeholder="sk-or-v1-... (works offline without key)" />
+        <button id="saveKeyBtn" type="button" class="btn-secondary">Save</button>
+      </div>
+      <div id="keySavedNote" class="muted">Offline guardrails always run on-device.</div>
+    </section>
+
+    <footer class="footer">
+      <div>Helplines: <strong>1098</strong> CHILDLINE · <strong>1930</strong> Cybercrime · <strong>14416</strong> Tele-MANAS · <strong>112</strong></div>
+      <button id="resetStatsBtn" type="button" class="link-btn">Reset counters</button>
+    </footer>
+  </div>
+
+  <script src="guardrails.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
