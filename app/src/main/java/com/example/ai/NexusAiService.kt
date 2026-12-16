@@ -19,7 +19,9 @@ class AiServiceException(message: String) : Exception(message)
 class NexusAiService(
     private val api: OpenAiApi = OpenAiClientFactory.api,
     private val apiKeyProvider: () -> String = AiConfig::getApiKey,
-    private val visionApi: OpenAiVisionApi = OpenAiClientFactory.visionApi
+    private val visionApi: OpenAiVisionApi = OpenAiClientFactory.visionApi,
+    private val firebaseBackend: NexusAiFirebaseBackend? =
+        if (api === OpenAiClientFactory.api) NexusAiFirebaseBackend() else null
 ) {
 
     private val mapAdapter = OpenAiClientFactory.moshi.adapter<Map<String, Any?>>(
@@ -106,19 +108,29 @@ class NexusAiService(
 
         val userPromptText = "Mode: ${mode.label}\nAnalyze this submitted content:\n$wrappedText"
 
-        val completionResult = if (hasImage && imageBase64DataUrl != null) {
+        val completionResult = if (apiKeyProvider().isEmpty() && firebaseBackend != null) {
+            firebaseBackend.generateCheckJson(systemPrompt, userPromptText, imageBase64DataUrl)
+        } else if (hasImage && imageBase64DataUrl != null) {
             callMultimodalJsonCompletion(
                 systemPrompt = systemPrompt,
                 userText = userPromptText,
                 imageBase64DataUrl = imageBase64DataUrl,
                 temperature = 0.25
-            )
+            ).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    firebaseBackend.generateCheckJson(systemPrompt, userPromptText, imageBase64DataUrl)
+                } else res
+            }
         } else {
             callJsonCompletion(
                 systemPrompt = systemPrompt,
                 userContent = userPromptText,
                 temperature = 0.25
-            )
+            ).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    firebaseBackend.generateCheckJson(systemPrompt, userPromptText, null)
+                } else res
+            }
         }
 
         if (completionResult.isFailure && localCrisis.shouldShowHelpBanner) {
@@ -237,11 +249,22 @@ class NexusAiService(
             }
         """.trimIndent()
 
-        callJsonCompletion(
-            systemPrompt = systemPrompt,
-            userContent = "Requested primary style: ${primaryStyle.label}\nOriginal draft:\n$wrapped",
-            temperature = 0.55
-        ).mapCatching { json ->
+        val userPromptText = "Requested primary style: ${primaryStyle.label}\nOriginal draft:\n$wrapped"
+        val rewriteResult = if (apiKeyProvider().isEmpty() && firebaseBackend != null) {
+            firebaseBackend.generateRewriteJson(systemPrompt, userPromptText)
+        } else {
+            callJsonCompletion(
+                systemPrompt = systemPrompt,
+                userContent = userPromptText,
+                temperature = 0.55
+            ).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    firebaseBackend.generateRewriteJson(systemPrompt, userPromptText)
+                } else res
+            }
+        }
+
+        rewriteResult.mapCatching { json ->
             val blocked = json.boolean("safetyBlocked", false)
             val safetyMsg = json.nullableString("safetyMessage")
             val rawAlternatives = (json["alternatives"] as? List<*>) ?: emptyList<Any?>()
@@ -320,7 +343,26 @@ class NexusAiService(
         }
         apiMessages.add(ApiChatMessage("user", SafetyGuardrails.wrapUntrustedInput(redaction.redactedText)))
 
-        val completion = callJsonCompletionWithMessages(apiMessages, temperature = 0.6)
+        val completion = if (apiKeyProvider().isEmpty() && firebaseBackend != null) {
+            val chatLog = buildString {
+                history.takeLast(AiConfig.MAX_CHAT_HISTORY_MESSAGES).forEach { msg ->
+                    val role = if (msg.isUser) "Child" else "NEXUS"
+                    val safeText = if (msg.isUser) {
+                        SafetyGuardrails.redactSensitiveInfo(msg.text).redactedText
+                    } else msg.text
+                    append("$role: $safeText\n")
+                }
+                append("Child: ${SafetyGuardrails.wrapUntrustedInput(redaction.redactedText)}")
+            }
+            firebaseBackend.generateSupportChatJson(systemPrompt, chatLog)
+        } else {
+            callJsonCompletionWithMessages(apiMessages, temperature = 0.6).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    val chatLog = "Child: ${SafetyGuardrails.wrapUntrustedInput(redaction.redactedText)}"
+                    firebaseBackend.generateSupportChatJson(systemPrompt, chatLog)
+                } else res
+            }
+        }
         if (completion.isFailure && localCrisis.shouldShowHelpBanner) {
             return@withContext Result.success(
                 SupportChatResponse(
@@ -376,7 +418,17 @@ class NexusAiService(
             append("Please explain this simply with an everyday example.")
         }
 
-        callJsonCompletion(systemPrompt, userPrompt, temperature = 0.5).mapCatching { json ->
+        val explainResult = if (apiKeyProvider().isEmpty() && firebaseBackend != null) {
+            firebaseBackend.generateExplainJson(systemPrompt, userPrompt)
+        } else {
+            callJsonCompletion(systemPrompt, userPrompt, temperature = 0.5).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    firebaseBackend.generateExplainJson(systemPrompt, userPrompt)
+                } else res
+            }
+        }
+
+        explainResult.mapCatching { json ->
             LearnAiExplanation(
                 simpleExplanation = json.string("simpleExplanation")
                     .ifBlank { "This skill helps you stay safe, calm, and respected online." },
@@ -405,11 +457,22 @@ class NexusAiService(
             }
         """.trimIndent()
 
-        callJsonCompletion(
-            systemPrompt = systemPrompt,
-            userContent = "Create 1 practice question for topic: $topicTitle",
-            temperature = 0.7
-        ).mapCatching { json ->
+        val userPromptText = "Create 1 practice question for topic: $topicTitle"
+        val quizResult = if (apiKeyProvider().isEmpty() && firebaseBackend != null) {
+            firebaseBackend.generateQuizJson(systemPrompt, userPromptText)
+        } else {
+            callJsonCompletion(
+                systemPrompt = systemPrompt,
+                userContent = userPromptText,
+                temperature = 0.7
+            ).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    firebaseBackend.generateQuizJson(systemPrompt, userPromptText)
+                } else res
+            }
+        }
+
+        quizResult.mapCatching { json ->
             val question = json.string("question")
             val options = json.stringList("options").take(3)
             val correctIndex = json.int("correctIndex", 0).coerceIn(0, 2)

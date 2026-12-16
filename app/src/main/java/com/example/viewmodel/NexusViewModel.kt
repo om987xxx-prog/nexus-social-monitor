@@ -193,10 +193,6 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             onOffline()
             return
         }
-        if (!AiConfig.isApiKeyConfigured()) {
-            onOffline()
-            return
-        }
         if (!_uiState.value.aiConsentGranted) {
             pendingConsentAction = {
                 if (networkMonitor.isOnline()) {

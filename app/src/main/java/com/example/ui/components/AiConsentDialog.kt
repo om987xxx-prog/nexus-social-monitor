@@ -35,18 +35,24 @@ import com.example.ui.theme.SparkMutedInk
 import com.example.ui.theme.SparkTealPrimary
 
 private fun providerPrivacySummary(): String {
-    return if (AiConfig.isOpenRouterKey()) {
-        "When you tap Check, Rewrite, Support Chat, or AI Explain, your text (or chosen screenshot) is sent over encrypted HTTPS through OpenRouter, which may route requests to partner or community free AI models."
-    } else {
-        "When you tap Check, Rewrite, Support Chat, or AI Explain, your text (or chosen screenshot) is sent over encrypted HTTPS to OpenAI's AI service to generate a helpful response."
+    return when {
+        !AiConfig.isApiKeyConfigured() ->
+            "When you tap Check, Rewrite, Support Chat, or AI Explain, your masked text (or chosen screenshot) is processed securely over encrypted HTTPS using Google Gemini via Firebase AI Logic."
+        AiConfig.isOpenRouterKey() ->
+            "When you tap Check, Rewrite, Support Chat, or AI Explain, your text (or chosen screenshot) is sent over encrypted HTTPS through OpenRouter, which may route requests to partner or community free AI models."
+        else ->
+            "When you tap Check, Rewrite, Support Chat, or AI Explain, your text (or chosen screenshot) is sent over encrypted HTTPS to OpenAI's AI service to generate a helpful response."
     }
 }
 
 private fun providerPolicyBullet(): String {
-    return if (AiConfig.isOpenRouterKey()) {
-        "• When using AI tools, your submitted text/image is routed via OpenRouter to an AI model (including OpenRouter free fallback models if needed). Do not share secrets or real names."
-    } else {
-        "• When using AI tools, your submitted text/image is processed by OpenAI over HTTPS according to OpenAI API policies."
+    return when {
+        !AiConfig.isApiKeyConfigured() ->
+            "• When using AI tools, your masked text/screenshot is processed via Firebase AI Logic (Google Gemini), protected by Firebase App Check."
+        AiConfig.isOpenRouterKey() ->
+            "• When using AI tools, your submitted text/image is routed via OpenRouter to an AI model (including OpenRouter free fallback models if needed). Do not share secrets or real names."
+        else ->
+            "• When using AI tools, your submitted text/image is processed by OpenAI over HTTPS according to OpenAI API policies."
     }
 }
 
