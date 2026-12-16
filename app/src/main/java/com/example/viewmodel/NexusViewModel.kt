@@ -1,20 +1,27 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ai.AiConfig
+import com.example.ai.AssessmentLevel
 import com.example.ai.ChatMessage
+import com.example.ai.CheckMode
 import com.example.ai.CheckResult
+import com.example.ai.ImageEncodingHelper
 import com.example.ai.LearnAiExplanation
 import com.example.ai.NexusAiService
 import com.example.ai.QuizQuestion
 import com.example.ai.RewriteResult
 import com.example.ai.RewriteStyle
+import com.example.ai.SafetyGuardrails
 import com.example.data.AppPreferences
+import com.example.data.ChooseYourPathStory
 import com.example.data.LearningTopic
 import com.example.data.NetworkMonitor
 import com.example.data.OfflineLearningBank
+import com.example.data.StoryChoice
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -35,6 +42,11 @@ enum class SupportPanel {
     CHAT,
     BREATHING,
     TRUSTED_ADULT
+}
+
+enum class LearnSection(val label: String) {
+    QUIZ("Quiz & Topics"),
+    STORIES("Interactive Stories")
 }
 
 sealed interface CheckUiState {
@@ -60,6 +72,9 @@ data class NexusUiState(
 
     // Check screen state
     val checkInput: String = "",
+    val checkMode: CheckMode = CheckMode.TONE_SAFETY,
+    val checkScreenshotUri: String? = null,
+    val checkScreenshotBase64: String? = null,
     val checkState: CheckUiState = CheckUiState.Idle,
 
     // Rewrite screen state
@@ -85,10 +100,12 @@ data class NexusUiState(
     val showCrisisBanner: Boolean = false,
 
     // Learn screen state
+    val learnSection: LearnSection = LearnSection.QUIZ,
     val selectedTopic: LearningTopic = OfflineLearningBank.topics.first(),
     val questions: List<QuizQuestion> = OfflineLearningBank.offlineQuestions,
     val currentQuestionIndex: Int = 0,
     val selectedAnswerIndex: Int? = null,
+    val answeredQuestionIds: Set<String> = emptySet(),
     val quizScore: Int = 0,
     val quizAnsweredInRun: Int = 0,
     val quizCompleted: Boolean = false,
@@ -96,7 +113,13 @@ data class NexusUiState(
     val savedTotalAnswered: Int = 0,
     val learnAiLoading: Boolean = false,
     val learnAiError: String? = null,
-    val learnAiExplanation: LearnAiExplanation? = null
+    val learnAiExplanation: LearnAiExplanation? = null,
+
+    // Interactive Choose-Your-Path Story state
+    val selectedStory: ChooseYourPathStory = OfflineLearningBank.stories.first(),
+    val currentStoryNodeId: String = OfflineLearningBank.stories.first().startNodeId,
+    val lastStoryFeedback: String? = null,
+    val storyPoints: Int = 0
 )
 
 class NexusViewModel(application: Application) : AndroidViewModel(application) {
@@ -171,7 +194,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (!AiConfig.isApiKeyConfigured()) {
-            onOfflineWithCustomMessage(onOffline)
+            onOffline()
             return
         }
         if (!_uiState.value.aiConsentGranted) {
@@ -188,18 +211,18 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         action()
     }
 
-    private fun onOfflineWithCustomMessage(onOffline: () -> Unit) {
-        onOffline()
-    }
-
     fun clearSessionAndLocalHistory() {
         viewModelScope.launch {
             preferences.clearAllLocalData()
+            val firstStory = OfflineLearningBank.stories.first()
             _uiState.update {
                 it.copy(
                     aiConsentGranted = false,
                     showPrivacySheet = false,
                     checkInput = "",
+                    checkMode = CheckMode.TONE_SAFETY,
+                    checkScreenshotUri = null,
+                    checkScreenshotBase64 = null,
                     checkState = CheckUiState.Idle,
                     rewriteInput = "",
                     selectedOptionIndex = null,
@@ -217,13 +240,18 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                     showCrisisBanner = false,
                     currentQuestionIndex = 0,
                     selectedAnswerIndex = null,
+                    answeredQuestionIds = emptySet(),
                     quizScore = 0,
                     quizAnsweredInRun = 0,
                     quizCompleted = false,
                     savedTotalCorrect = 0,
                     savedTotalAnswered = 0,
                     learnAiExplanation = null,
-                    learnAiError = null
+                    learnAiError = null,
+                    selectedStory = firstStory,
+                    currentStoryNodeId = firstStory.startNodeId,
+                    lastStoryFeedback = null,
+                    storyPoints = 0
                 )
             }
         }
@@ -240,47 +268,154 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun setCheckMode(mode: CheckMode) {
+        _uiState.update {
+            it.copy(
+                checkMode = mode,
+                checkState = CheckUiState.Idle
+            )
+        }
+    }
+
+    fun attachCheckScreenshot(uri: Uri) {
+        val context = getApplication<Application>().applicationContext
+        viewModelScope.launch {
+            ImageEncodingHelper.encodeUriToDataUrl(context, uri)
+                .onSuccess { dataUrl ->
+                    _uiState.update {
+                        it.copy(
+                            checkScreenshotUri = uri.toString(),
+                            checkScreenshotBase64 = dataUrl,
+                            checkState = if (it.checkState is CheckUiState.Error) CheckUiState.Idle else it.checkState
+                        )
+                    }
+                }
+                .onFailure {
+                    _uiState.update {
+                        it.copy(
+                            checkState = CheckUiState.Error("Couldn't read that screenshot image. Try picking another image or pasting the text.")
+                        )
+                    }
+                }
+        }
+    }
+
+    fun clearCheckScreenshot() {
+        _uiState.update {
+            it.copy(
+                checkScreenshotUri = null,
+                checkScreenshotBase64 = null
+            )
+        }
+    }
+
     fun clearCheck() {
-        _uiState.update { it.copy(checkInput = "", checkState = CheckUiState.Idle) }
+        _uiState.update {
+            it.copy(
+                checkInput = "",
+                checkScreenshotUri = null,
+                checkScreenshotBase64 = null,
+                checkState = CheckUiState.Idle
+            )
+        }
     }
 
     fun submitCheckMessage() {
-        val input = _uiState.value.checkInput.trim()
-        if (input.isEmpty()) {
+        val state = _uiState.value
+        val input = state.checkInput.trim()
+        val screenshotData = state.checkScreenshotBase64
+        val mode = state.checkMode
+
+        if (input.isEmpty() && screenshotData.isNullOrBlank()) {
             _uiState.update {
-                it.copy(checkState = CheckUiState.Error("Type or paste a message first so NEXUS can check it."))
+                it.copy(checkState = CheckUiState.Error("Type/paste a message or attach a screenshot first so NEXUS can check it."))
             }
             return
         }
+
+        // On-device crisis safeguard runs immediately, even offline or without AI key.
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(input)
+        val redaction = SafetyGuardrails.redactSensitiveInfo(input)
+
         requireConsentAndOnline(
             onOffline = {
-                val msg = if (!networkMonitor.isOnline()) {
-                    "You're offline right now. Your message is still here—tap Check message again once you're back online, or open Learn & Support offline tools."
+                if (localCrisis.shouldShowHelpBanner) {
+                    _uiState.update {
+                        it.copy(
+                            checkState = CheckUiState.Success(
+                                buildOfflineCrisisResult(localCrisis, mode, redaction.redactedCategories)
+                            )
+                        )
+                    }
                 } else {
-                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to turn on AI message checking."
-                }
-                _uiState.update {
-                    it.copy(checkState = CheckUiState.Error(msg, isOffline = !networkMonitor.isOnline()))
+                    val msg = if (!networkMonitor.isOnline()) {
+                        "You're offline right now. Your text is safe here—tap Check again once internet returns, or explore offline Stories, Lessons, and Helplines."
+                    } else {
+                        SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true)
+                    }
+                    _uiState.update {
+                        it.copy(checkState = CheckUiState.Error(msg, isOffline = !networkMonitor.isOnline()))
+                    }
                 }
             },
             action = {
                 viewModelScope.launch {
                     _uiState.update { it.copy(checkState = CheckUiState.Loading) }
-                    aiService.checkMessage(input)
+                    aiService.checkMessage(
+                        message = input,
+                        mode = mode,
+                        imageBase64DataUrl = screenshotData
+                    )
                         .onSuccess { result ->
                             _uiState.update { it.copy(checkState = CheckUiState.Success(result)) }
                         }
                         .onFailure { err ->
-                            _uiState.update {
-                                it.copy(
-                                    checkState = CheckUiState.Error(
-                                        err.message ?: "NEXUS couldn't check that message right now."
+                            if (localCrisis.shouldShowHelpBanner) {
+                                _uiState.update {
+                                    it.copy(
+                                        checkState = CheckUiState.Success(
+                                            buildOfflineCrisisResult(localCrisis, mode, redaction.redactedCategories)
+                                        )
                                     )
-                                )
+                                }
+                            } else {
+                                _uiState.update {
+                                    it.copy(
+                                        checkState = CheckUiState.Error(
+                                            err.message ?: "NEXUS couldn't check that right now."
+                                        )
+                                    )
+                                }
                             }
                         }
                 }
             }
+        )
+    }
+
+    private fun buildOfflineCrisisResult(
+        crisis: SafetyGuardrails.CrisisDetectionResult,
+        mode: CheckMode,
+        redactedCategories: List<String>
+    ): CheckResult {
+        return CheckResult(
+            level = if (crisis.isCrisis) AssessmentLevel.UNSAFE else AssessmentLevel.CONCERNING,
+            meterPosition = if (crisis.isCrisis) 0.92f else 0.76f,
+            shortLabel = if (crisis.isCrisis) "Urgent Support" else "Check With Adult",
+            category = crisis.category,
+            concerningPhrases = listOfNotNull(crisis.matchedSignal),
+            contextSignals = listOf("Detected on your device right away (works even without internet)."),
+            explanation = "NEXUS noticed words that suggest serious stress, threats, or hurt. You don't have to deal with this alone.",
+            uncertaintyNote = "This alert came from NEXUS's built-in on-device checker so safety help is never delayed.",
+            nextSteps = listOf(
+                "Tell a parent, guardian, teacher, or school counsellor right away.",
+                "India Helplines: 1098 (CHILDLINE), 14416 (Tele-MANAS), 1930 (Cybercrime).",
+                "Emergency anywhere: 112 / 911 / 999."
+            ),
+            safetyGuidance = crisis.guidance,
+            mode = mode,
+            emotionalDistressDetected = true,
+            redactedPiiTypes = redactedCategories
         )
     }
 
@@ -298,6 +433,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSupportFromCheck() {
         val checkText = _uiState.value.checkInput.trim()
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(checkText)
         _uiState.update { state ->
             val prefill = if (checkText.isNotEmpty()) {
                 "I received this message and wasn't sure how to handle it: \"$checkText\""
@@ -307,7 +443,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             state.copy(
                 currentTab = NexusTab.SUPPORT,
                 supportPanel = SupportPanel.CHAT,
-                chatInput = prefill
+                chatInput = prefill,
+                showCrisisBanner = state.showCrisisBanner || localCrisis.shouldShowHelpBanner
             )
         }
     }
@@ -344,12 +481,31 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+
+        // On-device crisis check blocks unsafe drafts even when offline.
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(input)
+        if (localCrisis.isCrisis) {
+            _uiState.update {
+                it.copy(
+                    rewriteState = RewriteUiState.Success(
+                        RewriteResult(
+                            safetyBlocked = true,
+                            safetyMessage = localCrisis.guidance,
+                            alternatives = emptyList(),
+                            tip = "You deserve support right away. Open Support or talk to a trusted adult."
+                        )
+                    )
+                )
+            }
+            return
+        }
+
         requireConsentAndOnline(
             onOffline = {
                 val msg = if (!networkMonitor.isOnline()) {
                     "You're offline right now. Your draft is saved here—try again once your internet is back."
                 } else {
-                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to use AI Rewrite."
+                    SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true)
                 }
                 _uiState.update {
                     it.copy(rewriteState = RewriteUiState.Error(msg, isOffline = !networkMonitor.isOnline()))
@@ -425,19 +581,48 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         val text = (overrideMessage ?: _uiState.value.chatInput).trim()
         if (text.isEmpty() || _uiState.value.chatLoading) return
 
+        // Always detect crisis signals locally first so help & helplines NEVER wait on internet or AI.
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(text)
+        if (localCrisis.shouldShowHelpBanner) {
+            _uiState.update { it.copy(showCrisisBanner = true) }
+        }
+
         requireConsentAndOnline(
             onOffline = {
-                val msg = if (!networkMonitor.isOnline()) {
-                    "AI chat needs an internet connection, so your message wasn't sent. You can still use the Breathing Exercise and Trusted Adult guide offline!"
-                } else {
-                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to chat with NEXUS."
-                }
-                _uiState.update {
-                    it.copy(
-                        supportPanel = SupportPanel.CHAT,
-                        chatError = msg,
-                        lastFailedChatMessage = text
+                if (localCrisis.shouldShowHelpBanner) {
+                    val userMsg = ChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        isUser = true,
+                        text = text
                     )
+                    val crisisReply = ChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        isUser = false,
+                        text = localCrisis.guidance,
+                        isCrisisGuidance = true
+                    )
+                    _uiState.update {
+                        it.copy(
+                            supportPanel = SupportPanel.CHAT,
+                            chatMessages = it.chatMessages + userMsg + crisisReply,
+                            chatInput = if (overrideMessage == null) "" else it.chatInput,
+                            chatError = null,
+                            showCrisisBanner = true
+                        )
+                    }
+                } else {
+                    val msg = if (!networkMonitor.isOnline()) {
+                        "AI chat needs an internet connection, so your message wasn't sent. You can still use the Breathing Exercise, Helplines (1098/1930/14416), and Trusted Adult guide offline!"
+                    } else {
+                        SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true)
+                    }
+                    _uiState.update {
+                        it.copy(
+                            supportPanel = SupportPanel.CHAT,
+                            chatError = msg,
+                            lastFailedChatMessage = text
+                        )
+                    }
                 }
             },
             action = {
@@ -454,7 +639,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                         chatInput = if (overrideMessage == null) "" else it.chatInput,
                         chatLoading = true,
                         chatError = null,
-                        lastFailedChatMessage = null
+                        lastFailedChatMessage = null,
+                        showCrisisBanner = it.showCrisisBanner || localCrisis.shouldShowHelpBanner
                     )
                 }
 
@@ -465,23 +651,40 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                                 id = UUID.randomUUID().toString(),
                                 isUser = false,
                                 text = reply.reply,
-                                isCrisisGuidance = reply.crisisDetected || reply.suggestTrustedAdult
+                                isCrisisGuidance = reply.crisisDetected || reply.suggestTrustedAdult || localCrisis.shouldShowHelpBanner
                             )
                             _uiState.update {
                                 it.copy(
                                     chatMessages = it.chatMessages + botMsg,
                                     chatLoading = false,
-                                    showCrisisBanner = it.showCrisisBanner || reply.crisisDetected
+                                    showCrisisBanner = it.showCrisisBanner || reply.crisisDetected || localCrisis.shouldShowHelpBanner
                                 )
                             }
                         }
                         .onFailure { err ->
-                            _uiState.update {
-                                it.copy(
-                                    chatLoading = false,
-                                    chatError = err.message ?: "Could not reach NEXUS AI right now.",
-                                    lastFailedChatMessage = text
+                            if (localCrisis.shouldShowHelpBanner) {
+                                val fallbackReply = ChatMessage(
+                                    id = UUID.randomUUID().toString(),
+                                    isUser = false,
+                                    text = localCrisis.guidance,
+                                    isCrisisGuidance = true
                                 )
+                                _uiState.update {
+                                    it.copy(
+                                        chatMessages = it.chatMessages + fallbackReply,
+                                        chatLoading = false,
+                                        chatError = null,
+                                        showCrisisBanner = true
+                                    )
+                                }
+                            } else {
+                                _uiState.update {
+                                    it.copy(
+                                        chatLoading = false,
+                                        chatError = err.message ?: "Could not reach NEXUS AI right now.",
+                                        lastFailedChatMessage = text
+                                    )
+                                }
                             }
                         }
                 }
@@ -502,7 +705,45 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         sendChatMessage(overrideMessage = failed)
     }
 
-    // --- Learn Screen ---
+    // --- Learn Screen (Quiz + Interactive Stories) ---
+
+    fun setLearnSection(section: LearnSection) {
+        _uiState.update { it.copy(learnSection = section) }
+    }
+
+    fun selectStory(story: ChooseYourPathStory) {
+        _uiState.update {
+            it.copy(
+                selectedStory = story,
+                currentStoryNodeId = story.startNodeId,
+                lastStoryFeedback = null,
+                storyPoints = 0
+            )
+        }
+    }
+
+    fun chooseStoryOption(choice: StoryChoice) {
+        _uiState.update { state ->
+            state.copy(
+                currentStoryNodeId = choice.nextNodeId,
+                lastStoryFeedback = choice.feedback,
+                storyPoints = state.storyPoints + choice.points
+            )
+        }
+    }
+
+    fun restartCurrentStory() {
+        _uiState.update { state ->
+            itCopyRestartStory(state)
+        }
+    }
+
+    private fun itCopyRestartStory(state: NexusUiState): NexusUiState =
+        state.copy(
+            currentStoryNodeId = state.selectedStory.startNodeId,
+            lastStoryFeedback = null,
+            storyPoints = 0
+        )
 
     fun selectTopic(topic: LearningTopic) {
         val topicQuestions = OfflineLearningBank.offlineQuestions.filter { it.topicId == topic.id }
@@ -513,10 +754,12 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         }
         _uiState.update {
             it.copy(
+                learnSection = LearnSection.QUIZ,
                 selectedTopic = topic,
                 questions = orderedQuestions,
                 currentQuestionIndex = 0,
                 selectedAnswerIndex = null,
+                answeredQuestionIds = emptySet(),
                 quizScore = 0,
                 quizAnsweredInRun = 0,
                 quizCompleted = false,
@@ -530,6 +773,8 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         val state = _uiState.value
         if (state.selectedAnswerIndex != null || state.quizCompleted) return
         val currentQ = state.questions.getOrNull(state.currentQuestionIndex) ?: return
+        if (currentQ.id in state.answeredQuestionIds) return
+
         val isCorrect = optionIndex == currentQ.correctIndex
         val newScore = state.quizScore + if (isCorrect) 1 else 0
         val newAnswered = state.quizAnsweredInRun + 1
@@ -539,6 +784,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 selectedAnswerIndex = optionIndex,
+                answeredQuestionIds = it.answeredQuestionIds + currentQ.id,
                 quizScore = newScore,
                 quizAnsweredInRun = newAnswered
             )
@@ -579,6 +825,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                 questions = OfflineLearningBank.offlineQuestions,
                 currentQuestionIndex = 0,
                 selectedAnswerIndex = null,
+                answeredQuestionIds = emptySet(),
                 quizScore = 0,
                 quizAnsweredInRun = 0,
                 quizCompleted = false,
@@ -597,9 +844,9 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         requireConsentAndOnline(
             onOffline = {
                 val msg = if (!networkMonitor.isOnline()) {
-                    "You're offline right now, so AI explanations are paused. The built-in lesson summary and quiz explanations still work!"
+                    "You're offline right now, so AI explanations are paused. Built-in lesson summaries, stories, and quiz explanations still work!"
                 } else {
-                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets for AI-powered explanations."
+                    SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true)
                 }
                 _uiState.update { it.copy(learnAiError = msg) }
             },
@@ -632,9 +879,9 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         requireConsentAndOnline(
             onOffline = {
                 val msg = if (!networkMonitor.isOnline()) {
-                    "You're offline right now. Enjoy our built-in quiz questions, and try AI practice questions when you're back online!"
+                    "You're offline right now. Enjoy our built-in quiz questions and stories, and try AI questions when you're back online!"
                 } else {
-                    "AI API key isn't set yet. Add OPENAI_API_KEY or OPENROUTER_API_KEY in AI Studio Secrets to generate new AI questions."
+                    SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true)
                 }
                 _uiState.update { it.copy(learnAiError = msg) }
             },
@@ -644,17 +891,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                     aiService.generatePracticeQuestion(topic.id, topic.title)
                         .onSuccess { newQuestion ->
                             _uiState.update { state ->
-                                val insertIndex = state.currentQuestionIndex
-                                val updated = state.questions.toMutableList().apply {
-                                    add(insertIndex, newQuestion)
-                                }
-                                state.copy(
-                                    questions = updated,
-                                    selectedAnswerIndex = null,
-                                    quizCompleted = false,
-                                    learnAiLoading = false,
-                                    learnAiExplanation = null
-                                )
+                                applyGeneratedQuestion(state, newQuestion)
                             }
                         }
                         .onFailure { err ->
@@ -668,5 +905,42 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         )
+    }
+
+    companion object {
+        /**
+         * Inserts a newly generated AI question without bringing back an already-answered
+         * question right after it (prevents double-scoring bug).
+         */
+        fun applyGeneratedQuestion(state: NexusUiState, newQuestion: QuizQuestion): NexusUiState {
+            val currentQ = state.questions.getOrNull(state.currentQuestionIndex)
+            val alreadyAnsweredCurrent = state.selectedAnswerIndex != null ||
+                (currentQ != null && currentQ.id in state.answeredQuestionIds)
+
+            val (updatedQuestions, nextIndex) = when {
+                state.quizCompleted -> {
+                    (state.questions + newQuestion) to state.questions.size
+                }
+                alreadyAnsweredCurrent -> {
+                    val insertIdx = (state.currentQuestionIndex + 1).coerceAtMost(state.questions.size)
+                    val list = state.questions.toMutableList().apply { add(insertIdx, newQuestion) }
+                    list to insertIdx
+                }
+                else -> {
+                    val insertIdx = state.currentQuestionIndex.coerceIn(0, state.questions.size)
+                    val list = state.questions.toMutableList().apply { add(insertIdx, newQuestion) }
+                    list to insertIdx
+                }
+            }
+
+            return state.copy(
+                questions = updatedQuestions,
+                currentQuestionIndex = nextIndex,
+                selectedAnswerIndex = null,
+                quizCompleted = false,
+                learnAiLoading = false,
+                learnAiExplanation = null
+            )
+        }
     }
 }

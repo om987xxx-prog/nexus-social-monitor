@@ -348,8 +348,13 @@ fun NexusApp(
                 when (state.currentTab) {
                     NexusTab.CHECK -> CheckScreen(
                         inputText = state.checkInput,
+                        checkMode = state.checkMode,
+                        hasScreenshot = state.checkScreenshotBase64 != null,
                         checkState = state.checkState,
                         onInputChange = viewModel::updateCheckInput,
+                        onModeSelected = viewModel::setCheckMode,
+                        onAttachScreenshot = viewModel::attachCheckScreenshot,
+                        onClearScreenshot = viewModel::clearCheckScreenshot,
                         onClear = viewModel::clearCheck,
                         onCheckMessage = viewModel::submitCheckMessage,
                         onSendToRewrite = viewModel::sendCheckedMessageToRewrite,
@@ -386,6 +391,7 @@ fun NexusApp(
                     )
 
                     NexusTab.LEARN -> LearnScreen(
+                        learnSection = state.learnSection,
                         selectedTopic = state.selectedTopic,
                         questions = state.questions,
                         currentQuestionIndex = state.currentQuestionIndex,
@@ -397,12 +403,20 @@ fun NexusApp(
                         aiLoading = state.learnAiLoading,
                         aiError = state.learnAiError,
                         aiExplanation = state.learnAiExplanation,
+                        selectedStory = state.selectedStory,
+                        currentStoryNodeId = state.currentStoryNodeId,
+                        lastStoryFeedback = state.lastStoryFeedback,
+                        storyPoints = state.storyPoints,
+                        onSelectLearnSection = viewModel::setLearnSection,
                         onSelectTopic = viewModel::selectTopic,
                         onSelectAnswer = viewModel::selectQuizAnswer,
                         onNextQuestion = viewModel::nextQuestion,
                         onRestartQuiz = viewModel::restartQuiz,
                         onAskAiExplain = viewModel::askAiToExplainCurrent,
-                        onGenerateAiQuestion = viewModel::generateAiPracticeQuestion
+                        onGenerateAiQuestion = viewModel::generateAiPracticeQuestion,
+                        onSelectStory = viewModel::selectStory,
+                        onChooseStoryOption = viewModel::chooseStoryOption,
+                        onRestartStory = viewModel::restartCurrentStory
                     )
                 }
             }

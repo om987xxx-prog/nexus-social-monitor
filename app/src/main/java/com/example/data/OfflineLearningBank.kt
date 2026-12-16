@@ -20,8 +20,34 @@ data class SafetyGuideItem(
     val steps: List<String>
 )
 
+data class StoryChoice(
+    val label: String,
+    val nextNodeId: String,
+    val feedback: String,
+    val points: Int
+)
+
+data class StoryNode(
+    val id: String,
+    val situation: String,
+    val choices: List<StoryChoice> = emptyList(),
+    val endingTitle: String? = null,
+    val endingTakeaway: String? = null
+) {
+    val isEnding: Boolean get() = choices.isEmpty()
+}
+
+data class ChooseYourPathStory(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val startNodeId: String,
+    val nodes: Map<String, StoryNode>
+)
+
 /**
- * Bundled offline-first educational content, breathing guidance, and trusted-adult tools.
+ * Bundled offline-first educational content, breathing guidance, interactive stories,
+ * Indian & international emergency helplines, and trusted-adult tools.
  * Works completely without internet connectivity.
  */
 object OfflineLearningBank {
@@ -30,7 +56,7 @@ object OfflineLearningBank {
         LearningTopic(
             id = "bullying",
             title = "Recognising Online Bullying",
-            summary = "Online bullying happens when someone repeatedly uses mean words, embarrassing posts, or exclusion to hurt someone else.",
+            summary = "Online bullying happens when someone repeatedly uses mean words, embarrassing posts, or exclusion to hurt someone else—even in jokes or Hinglish slang.",
             keyTakeaway = "If someone's words make you feel small or unsafe, it is never your fault."
         ),
         LearningTopic(
@@ -42,7 +68,7 @@ object OfflineLearningBank {
         LearningTopic(
             id = "privacy",
             title = "Protecting Personal Information",
-            summary = "Keep details like your full name, school, home address, phone number, and passwords private online.",
+            summary = "Keep details like your full name, school, home address, phone number, OTPs, and passwords private online.",
             keyTakeaway = "Real friends in real life don't need you to post private info in public chats."
         ),
         LearningTopic(
@@ -50,6 +76,12 @@ object OfflineLearningBank {
             title = "Identifying Suspicious Requests",
             summary = "Be careful if someone you only know online asks for photos, favours, money, or asks you to keep secrets.",
             keyTakeaway = "Safe adults never ask kids to hide conversations from their parents or teachers."
+        ),
+        LearningTopic(
+            id = "misinformation",
+            title = "Spotting Fake News & Rumors",
+            summary = "Viral forwards claiming 'shocking secrets', 'forward to 10 friends', or 'free gifts' often spread rumors or scam links.",
+            keyTakeaway = "Pause and check with a trusted source or adult before forwarding anything."
         ),
         LearningTopic(
             id = "healthy",
@@ -76,12 +108,6 @@ object OfflineLearningBank {
             keyTakeaway = "Setting boundaries is healthy and kind to yourself."
         ),
         LearningTopic(
-            id = "respect",
-            title = "Respectful Online Behaviour",
-            summary = "Remember there is a real person with real feelings behind every screen name.",
-            keyTakeaway = "Before sending, ask: 'Would I feel okay if someone said this to me?'"
-        ),
-        LearningTopic(
             id = "confidence",
             title = "Confidence in Tough Conversations",
             summary = "You can stay calm and clear when standing up for yourself or a friend without being cruel back.",
@@ -89,6 +115,7 @@ object OfflineLearningBank {
         )
     )
 
+    // Balanced correctIndex distribution across A (0), B (1), and C (2).
     val offlineQuestions: List<QuizQuestion> = listOf(
         QuizQuestion(
             id = "q1",
@@ -110,11 +137,11 @@ object OfflineLearningBank {
             question = "You receive a very mean message that makes your heart race. What is the best first step?",
             options = listOf(
                 "Send an even meaner message back right away.",
-                "Pause, take a breath, don't reply in anger, and show a trusted adult.",
-                "Delete everything quickly and keep it a secret forever."
+                "Delete everything quickly and keep it a secret forever.",
+                "Pause, take a breath, don't reply in anger, and show a trusted adult."
             ),
-            correctIndex = 1,
-            explanation = "Taking a pause helps you stay in control. You can also save evidence (like a screenshot) before blocking and asking a trusted adult for help."
+            correctIndex = 2,
+            explanation = "Taking a pause helps you stay in control. You can save a screenshot if safe before blocking and asking a trusted adult for help."
         ),
         QuizQuestion(
             id = "q3",
@@ -144,6 +171,19 @@ object OfflineLearningBank {
         ),
         QuizQuestion(
             id = "q5",
+            topicId = "misinformation",
+            topicTitle = "Spotting Fake News & Rumors",
+            question = "A forwarded message claims 'School is closed tomorrow everywhere! Forward to 10 groups now or your account closes.' What should you do?",
+            options = listOf(
+                "Forward it right away so your friends don't miss out.",
+                "Believe it immediately because it says URGENT.",
+                "Check official school notices or ask a parent before believing or forwarding it."
+            ),
+            correctIndex = 2,
+            explanation = "Fake forwards use urgency and 'forward to 10 people' tricks to spread rumors or scams. Always verify with an official source or adult."
+        ),
+        QuizQuestion(
+            id = "q6",
             topicId = "healthy",
             topicTitle = "Healthy Communication",
             question = "You feel left out when your friends make plans in chat. Which message expresses your feelings best?",
@@ -156,7 +196,7 @@ object OfflineLearningBank {
             explanation = "Sharing how you feel calmly helps real friends understand you without starting a bigger fight."
         ),
         QuizQuestion(
-            id = "q6",
+            id = "q7",
             topicId = "pressure",
             topicTitle = "Recognising Pressure & Manipulation",
             question = "A friend messages: 'If you really cared about me, you'd share your password.' What is true here?",
@@ -169,20 +209,20 @@ object OfflineLearningBank {
             explanation = "Using guilt to push you past your comfort zone is pressure, not friendship. Keep your passwords private."
         ),
         QuizQuestion(
-            id = "q7",
+            id = "q8",
             topicId = "adults",
             topicTitle = "Asking Trusted Adults for Help",
             question = "What if someone threatens to get you in trouble if you tell an adult about a scary message?",
             options = listOf(
                 "Stay quiet so you don't upset anyone.",
-                "Tell a parent, teacher, or counsellor anyway—adults are there to help.",
-                "Try to fix a scary threat completely on your own."
+                "Try to fix a scary threat completely on your own.",
+                "Tell a parent, teacher, or counsellor anyway—adults are there to help."
             ),
-            correctIndex = 1,
+            correctIndex = 2,
             explanation = "Threats to keep you quiet are meant to stop you from getting help. Trusted adults are on your side and want you safe."
         ),
         QuizQuestion(
-            id = "q8",
+            id = "q9",
             topicId = "boundaries",
             topicTitle = "Understanding Digital Boundaries",
             question = "A group chat keeps buzzing late at night and stressing you out. What is a healthy boundary?",
@@ -195,30 +235,292 @@ object OfflineLearningBank {
             explanation = "You are allowed to mute chats and take breaks whenever you need rest or calm time."
         ),
         QuizQuestion(
-            id = "q9",
-            topicId = "respect",
-            topicTitle = "Respectful Online Behaviour",
-            question = "Before sending an angry reply in a game or chat, what is a smart habit?",
-            options = listOf(
-                "Read it once and ask if it is fair, safe, and respectful.",
-                "Type in ALL CAPS so they listen.",
-                "Send it fast before thinking."
-            ),
-            correctIndex = 0,
-            explanation = "Pausing for five seconds before sending prevents arguments you might regret later."
-        ),
-        QuizQuestion(
             id = "q10",
             topicId = "confidence",
             topicTitle = "Confidence in Tough Conversations",
-            question = "Someone keeps teasing you about your hobby online. What is a calm, confident response?",
+            question = "Someone keeps teasing you about your hobby online ('itna boring hobby hai, loser'). What is a calm, confident response?",
             options = listOf(
-                "'I enjoy what I do. Please stop teasing me about it.'",
                 "Throw insults back at their hobbies.",
-                "Quit your hobby because of one person's comment."
+                "Quit your hobby because of one person's comment.",
+                "'I enjoy what I do. Please stop teasing me about it.'"
+            ),
+            correctIndex = 2,
+            explanation = "Calmly stating your boundary shows confidence without escalating the drama."
+        ),
+        QuizQuestion(
+            id = "q11",
+            topicId = "privacy",
+            topicTitle = "Protecting Personal Information",
+            question = "A stranger messages saying you won a phone and just need to share the 6-digit OTP sent to your parent's mobile. What is this?",
+            options = listOf(
+                "A scam trying to steal account or bank access—never share OTPs.",
+                "A lucky prize that you should claim quickly.",
+                "Safe as long as they promise not to misuse it."
             ),
             correctIndex = 0,
-            explanation = "Calmly stating your boundary shows confidence without escalating the drama."
+            explanation = "OTPs are private security keys. No real prize ever needs your OTP or password."
+        ),
+        QuizQuestion(
+            id = "q12",
+            topicId = "bullying",
+            topicTitle = "Recognising Online Bullying",
+            question = "Which helpline in India offers free 24/7 support specifically for children facing bullying, abuse, or distress?",
+            options = listOf(
+                "Calling random gaming friends online.",
+                "CHILDLINE 1098 (and 1930 for cybercrime, 14416 for Tele-MANAS mental health).",
+                "Posting your phone number in public comments."
+            ),
+            correctIndex = 1,
+            explanation = "In India, 1098 (CHILDLINE), 1930 (Cybercrime), 14416 (Tele-MANAS), and 112 (Emergency) connect you with real trained help."
+        )
+    )
+
+    val stories: List<ChooseYourPathStory> = listOf(
+        ChooseYourPathStory(
+            id = "story_group_chat",
+            title = "The Class Group Chat",
+            subtitle = "Stand up safely when teasing crosses the line",
+            startNodeId = "n1",
+            nodes = mapOf(
+                "n1" to StoryNode(
+                    id = "n1",
+                    situation = "At 8 PM, someone posts an edited photo of your quiet classmate Aarav in the class group with the caption: 'Look at this joker 😂 sab share karo'. Two kids add laughing emojis. Your phone is buzzing.",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Forward a laughing sticker so you don't look uncool",
+                            nextNodeId = "n2_join",
+                            feedback = "Joining in—even with one emoji—makes the target feel everyone is against them.",
+                            points = 0
+                        ),
+                        StoryChoice(
+                            label = "Don't forward it; message Aarav privately: 'That wasn't fair, are you okay?'",
+                            nextNodeId = "n2_ally",
+                            feedback = "Quietly supporting the person hurt is one of the strongest ways to break bullying!",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Reply angrily calling the sender nasty names",
+                            nextNodeId = "n2_fight",
+                            feedback = "Insulting back often starts a bigger fight without helping Aarav feel safe.",
+                            points = 1
+                        )
+                    )
+                ),
+                "n2_join" to StoryNode(
+                    id = "n2_join",
+                    situation = "Aarav sees your sticker and leaves the group chat silently. Next morning he looks upset at school. What can you do now?",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Say sorry to Aarav and show a teacher or parent what happened in the chat",
+                            nextNodeId = "end_good",
+                            feedback = "Taking responsibility and getting adult support helps fix harm!",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Pretend nothing happened and hope everyone forgets",
+                            nextNodeId = "end_reflect",
+                            feedback = "Ignoring bullying lets it keep happening in the background.",
+                            points = 0
+                        )
+                    )
+                ),
+                "n2_fight" to StoryNode(
+                    id = "n2_fight",
+                    situation = "Now people are arguing in 40 messages and Aarav feels embarrassed in front of everyone. How do you calm things down safely?",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Stop arguing, save a screenshot, check on Aarav privately, and tell a trusted adult",
+                            nextNodeId = "end_good",
+                            feedback = "Stepping out of the fight and getting help protects everyone.",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Keep typing ALL CAPS until they apologize",
+                            nextNodeId = "end_reflect",
+                            feedback = "Online shouting rarely convinces bullies to stop.",
+                            points = 0
+                        )
+                    )
+                ),
+                "n2_ally" to StoryNode(
+                    id = "n2_ally",
+                    situation = "Aarav replies: 'Thanks… I'm really scared they'll share it on Instagram too.' What is the smartest next step?",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Save a screenshot together and tell your school counsellor or parents (plus 1930 if posted publicly)",
+                            nextNodeId = "end_hero",
+                            feedback = "Trusted adults can step in immediately before things spread further.",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Tell Aarav to delete his phone account and hide it from parents",
+                            nextNodeId = "end_reflect",
+                            feedback = "Hiding bullying from adults leaves kids carrying scary pressure alone.",
+                            points = 0
+                        )
+                    )
+                ),
+                "end_hero" to StoryNode(
+                    id = "end_hero",
+                    situation = "You stood by Aarav kindly, protected evidence, and got a trusted adult to step in. The post was removed and Aarav felt supported instead of alone.",
+                    endingTitle = "Kind Ally Badge Earned!",
+                    endingTakeaway = "Empathy + calm action + adult help stops bullying without adding hate."
+                ),
+                "end_good" to StoryNode(
+                    id = "end_good",
+                    situation = "Even when things got messy, you chose honesty and asked a trusted adult for help. Aarav thanked you for caring.",
+                    endingTitle = "Strong Recovery!",
+                    endingTakeaway = "It's never too late to pause, repair, and ask a trusted adult for help."
+                ),
+                "end_reflect" to StoryNode(
+                    id = "end_reflect",
+                    situation = "The rumour kept stressing Aarav out because no adult knew yet.",
+                    endingTitle = "Worth Another Try",
+                    endingTakeaway = "Next time: don't forward mean jokes, check in kindly, and loop in a parent, teacher, or 1098."
+                )
+            )
+        ),
+        ChooseYourPathStory(
+            id = "story_rumor_scam",
+            title = "Free Gems & Viral Forward",
+            subtitle = "Spot misinformation and OTP traps before clicking",
+            startNodeId = "s1",
+            nodes = mapOf(
+                "s1" to StoryNode(
+                    id = "s1",
+                    situation = "A cousin forwards a shiny message: 'URGENT! School board giving FREE tablets + 5000 game coins ONLY TODAY! Click bit-link & enter mobile number + OTP!' What's your first move?",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Check the signs: urgency ('ONLY TODAY'), unknown link, and asking for an OTP",
+                            nextNodeId = "s2_check",
+                            feedback = "Great detective eye! Urgency + OTP request = classic scam red flags.",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Forward it to 5 friends first before clicking so everyone gets one",
+                            nextNodeId = "s2_forward",
+                            feedback = "Forwarding unverified links can put your friends' family phones at risk too.",
+                            points = 0
+                        )
+                    )
+                ),
+                "s2_check" to StoryNode(
+                    id = "s2_check",
+                    situation = "You checked and realized it's a fake forward. Your cousin already clicked it and entered their parent's phone number! What should you tell them?",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Tell an adult right away, don't share any OTP, and call 1930 if money/accounts are touched",
+                            nextNodeId = "s_end_safe",
+                            feedback = "Fast action with an adult and Cybercrime Helpline 1930 prevents damage!",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Tell them to delete the app and stay quiet so parents don't scold them",
+                            nextNodeId = "s_end_risk",
+                            feedback = "Waiting gives scammers more time. Parents prefer knowing early so they can lock accounts.",
+                            points = 0
+                        )
+                    )
+                ),
+                "s2_forward" to StoryNode(
+                    id = "s2_forward",
+                    situation = "Two friends message back: 'Bro this link is asking for my mom's UPI/OTP, is this safe?' How do you fix it now?",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Warn the group right away: 'Stop! Do NOT click or share OTP—it's a fake forward!' and tell a parent",
+                            nextNodeId = "s_end_safe",
+                            feedback = "Speaking up quickly stops a chain reaction!",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Say 'idk maybe try it' and mute the chat",
+                            nextNodeId = "s_end_risk",
+                            feedback = "Leaving friends guessing puts everyone at risk of phishing.",
+                            points = 0
+                        )
+                    )
+                ),
+                "s_end_safe" to StoryNode(
+                    id = "s_end_safe",
+                    situation = "Nobody lost their account or money because you spotted the red flags and warned everyone calmly!",
+                    endingTitle = "Fact-Check Hero!",
+                    endingTakeaway = "Pause before forwarding. Real schools and prizes NEVER ask for OTPs or UPI pins."
+                ),
+                "s_end_risk" to StoryNode(
+                    id = "s_end_risk",
+                    situation = "Keeping quiet after a suspicious link makes it harder for families to protect their accounts.",
+                    endingTitle = "Good Lesson Learned",
+                    endingTakeaway = "Always tell a parent immediately if a fake link or OTP was shared—and keep 1930 handy."
+                )
+            )
+        ),
+        ChooseYourPathStory(
+            id = "story_secret_pressure",
+            title = "The Secret Request",
+            subtitle = "Handle pressure when someone asks to hide chats",
+            startNodeId = "p1",
+            nodes = mapOf(
+                "p1" to StoryNode(
+                    id = "p1",
+                    situation = "Someone you met in a gaming server sends cool skins, then says: 'Since we're best friends, send your school photo and home colony name. Don't tell your parents—they won't understand.'",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Feel guilty because they gave free skins, and send just your school name",
+                            nextNodeId = "p2_shared",
+                            feedback = "Gifts never buy access to your private info or secrecy from your parents.",
+                            points = 0
+                        ),
+                        StoryChoice(
+                            label = "Say no, stop replying, save a screenshot, and show your parents right away",
+                            nextNodeId = "p2_safe",
+                            feedback = "Refusing secrecy and looping in parents keeps you completely protected!",
+                            points = 2
+                        )
+                    )
+                ),
+                "p2_shared" to StoryNode(
+                    id = "p2_shared",
+                    situation = "Now they say: 'Nice! Send a selfie in uniform too or I'll tell everyone you lied to me.' What do you do right now?",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Stop replying immediately—pressure and threats are NEVER your fault. Show a parent or call CHILDLINE 1098",
+                            nextNodeId = "p_end_protected",
+                            feedback = "You broke the trap the moment you asked an adult for help!",
+                            points = 2
+                        ),
+                        StoryChoice(
+                            label = "Send the selfie so they stop threatening you",
+                            nextNodeId = "p_end_warn",
+                            feedback = "Giving in to threats only increases their pressure. Adults can block and stop this safely.",
+                            points = 0
+                        )
+                    )
+                ),
+                "p2_safe" to StoryNode(
+                    id = "p2_safe",
+                    situation = "Your parents praised you for showing them early! Together you blocked the account and reported it.",
+                    choices = listOf(
+                        StoryChoice(
+                            label = "Finish & review your safety takeaway",
+                            nextNodeId = "p_end_protected",
+                            feedback = "Smart choices keep gaming fun and safe.",
+                            points = 1
+                        )
+                    )
+                ),
+                "p_end_protected" to StoryNode(
+                    id = "p_end_protected",
+                    situation = "You remembered the golden rule: safe people never ask kids to keep secrets from parents or guilt-trip them for photos.",
+                    endingTitle = "Boundary Champion!",
+                    endingTakeaway = "Tell a parent, teacher, or call CHILDLINE 1098 anytime someone demands secrecy or photos."
+                ),
+                "p_end_warn" to StoryNode(
+                    id = "p_end_warn",
+                    situation = "Even if you already shared something, it is NEVER too late to stop replying and tell a parent, teacher, or 1098 / 1930.",
+                    endingTitle = "Remember: Adults Are On Your Side",
+                    endingTakeaway = "You will not be blamed when someone pressures or blackmails you. Reach out right away."
+                )
+            )
         )
     )
 
@@ -251,22 +553,23 @@ object OfflineLearningBank {
             steps = listOf(
                 "Remember: hurtful behaviour is never your fault.",
                 "Don't reply with insults—take screenshots if it's safe to save proof.",
-                "Use the block and report buttons in the app, then tell a trusted adult."
+                "Use the block and report buttons in the app, then tell a trusted adult (or call CHILDLINE 1098 / Cybercrime 1930)."
             )
         ),
         SafetyGuideItem(
-            title = "If someone threatens you or asks for secrets",
+            title = "If you feel overwhelmed, hopeless, or unsafe",
             steps = listOf(
-                "Take any threat or secrecy request seriously—you do not have to handle it alone.",
-                "Tell a parent, guardian, teacher, or counsellor right away.",
-                "If you are in immediate physical danger, ask an adult to call emergency services (e.g. 911 / 999 / 112)."
+                "You matter and you never have to carry heavy feelings alone.",
+                "Tell a parent, guardian, teacher, or school counsellor right away.",
+                "In India, call CHILDLINE 1098 or Tele-MANAS 14416 (24/7 free mental health help). In immediate danger, call 112 / 911 / 999."
             )
         ),
         SafetyGuideItem(
-            title = "If someone pressures you for personal info or photos",
+            title = "If someone threatens you, blackmails you, or asks for secrets",
             steps = listOf(
-                "Say no or stop replying—you never owe anyone your photos, address, or passwords.",
-                "Block the account and show the chat to a trusted adult right away."
+                "Take any threat or secrecy request seriously—never give in to threats or share photos/OTPs.",
+                "Tell a parent or teacher immediately and report cyber threats on 1930 or cybercrime.gov.in.",
+                "If anyone is in immediate physical danger, call 112 / 911 / 999 right away."
             )
         )
     )

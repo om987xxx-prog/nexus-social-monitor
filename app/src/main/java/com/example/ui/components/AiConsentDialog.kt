@@ -27,11 +27,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.ai.AiConfig
 import com.example.ui.theme.SparkDangerText
 import com.example.ui.theme.SparkHeaderNavy
 import com.example.ui.theme.SparkInk
 import com.example.ui.theme.SparkMutedInk
 import com.example.ui.theme.SparkTealPrimary
+
+private fun providerPrivacySummary(): String {
+    return if (AiConfig.isOpenRouterKey()) {
+        "When you tap Check, Rewrite, Support Chat, or AI Explain, your text (or chosen screenshot) is sent over encrypted HTTPS through OpenRouter, which may route requests to partner or community free AI models."
+    } else {
+        "When you tap Check, Rewrite, Support Chat, or AI Explain, your text (or chosen screenshot) is sent over encrypted HTTPS to OpenAI's AI service to generate a helpful response."
+    }
+}
+
+private fun providerPolicyBullet(): String {
+    return if (AiConfig.isOpenRouterKey()) {
+        "• When using AI tools, your submitted text/image is routed via OpenRouter to an AI model (including OpenRouter free fallback models if needed). Do not share secrets or real names."
+    } else {
+        "• When using AI tools, your submitted text/image is processed by OpenAI over HTTPS according to OpenAI API policies."
+    }
+}
 
 @Composable
 fun AiConsentDialog(
@@ -56,18 +73,18 @@ fun AiConsentDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "When you tap Check, Rewrite, Support Chat, or AI Explain, the text you typed is sent securely over the internet to OpenAI's AI service so it can write a helpful response.",
+                    text = providerPrivacySummary(),
                     style = MaterialTheme.typography.bodyMedium.copy(color = SparkInk)
                 )
                 Text(
-                    text = "Please don't share full names, school names, home addresses, phone numbers, or passwords.",
+                    text = "Safety mask: NEXUS automatically hides phone numbers, emails, OTPs, and addresses on your phone before sending text—still avoid sharing full names or school details.",
                     style = MaterialTheme.typography.bodyMedium.copy(
                         color = SparkTealPrimary,
                         fontWeight = FontWeight.SemiBold
                     )
                 )
                 Text(
-                    text = "NEXUS does not save your messages on this device. Offline tools (Breathing, Trusted Adults, Lessons & Quiz) work without AI.",
+                    text = "Offline tools (Crisis Helplines 1098/1930/14416, Breathing, Interactive Stories, Lessons & Quiz) always work without AI.",
                     style = MaterialTheme.typography.bodyMedium.copy(color = SparkMutedInk)
                 )
             }
@@ -118,7 +135,15 @@ fun PrivacyAndClearSheet(
                 style = MaterialTheme.typography.bodyMedium.copy(color = SparkInk)
             )
             Text(
-                text = "• When you use AI features, the text you submit is processed by OpenAI over HTTPS according to OpenAI API data policies.",
+                text = "• Before sending text to AI, NEXUS masks phone numbers, email addresses, IDs, OTPs, and street addresses directly on your device.",
+                style = MaterialTheme.typography.bodyMedium.copy(color = SparkInk)
+            )
+            Text(
+                text = providerPolicyBullet(),
+                style = MaterialTheme.typography.bodyMedium.copy(color = SparkInk)
+            )
+            Text(
+                text = "• Face verification & Parental Controls use Google Firebase (App Check & Firestore) strictly when parent/child linking is enabled—photos are never saved by NEXUS.",
                 style = MaterialTheme.typography.bodyMedium.copy(color = SparkInk)
             )
             Text(
@@ -127,10 +152,6 @@ fun PrivacyAndClearSheet(
                     color = SparkTealPrimary,
                     fontWeight = FontWeight.Bold
                 )
-            )
-            Text(
-                text = "• NEXUS does not collect your name, contacts, location, or ads.",
-                style = MaterialTheme.typography.bodyMedium.copy(color = SparkInk)
             )
             Text(
                 text = "AI permission status: ${if (aiConsentGranted) "Allowed (you can reset below)" else "Not granted yet"}",

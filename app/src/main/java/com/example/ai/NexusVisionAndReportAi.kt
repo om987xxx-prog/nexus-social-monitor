@@ -18,12 +18,15 @@ import com.google.firebase.ai.type.ThinkingLevel
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.auth.auth
 import com.squareup.moshi.Types
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 
@@ -142,6 +145,7 @@ class NexusVisionAndReportAi {
         }
 
         try {
+            ensureFirebaseTokensReady()
             val jsonText = runWithFallback(primaryFaceModel, fallbackFaceModel) { model ->
                 val buffer = StringBuilder()
                 model.generateContentStream(prompt).collect { chunk ->
@@ -173,12 +177,8 @@ class NexusVisionAndReportAi {
                 )
             }
 
-            val isAdult = if (ageGroupRaw == "SIXTEEN_OR_OVER") {
-                estimatedAge >= AGE_ADULT_THRESHOLD || ageGroupRaw == "SIXTEEN_OR_OVER"
-            } else {
-                estimatedAge >= AGE_ADULT_THRESHOLD
-            }
-            val role = if (isAdult && estimatedAge >= AGE_ADULT_THRESHOLD) UserRole.PARENT else UserRole.CHILD
+            val isAdult = estimatedAge >= AGE_ADULT_THRESHOLD
+            val role = if (isAdult) UserRole.PARENT else UserRole.CHILD
             Result.success(
                 FaceScanResult(
                     faceDetected = true,
@@ -194,7 +194,7 @@ class NexusVisionAndReportAi {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Face scan analysis failed", e)
-            Result.failure(Exception(e.localizedMessage ?: "Face scan failed. Please check connection and retry."))
+            Result.failure(Exception(formatFirebaseError(e, "Face scan failed. Please check connection and retry.")))
         }
     }
 
@@ -220,11 +220,13 @@ class NexusVisionAndReportAi {
         }.ifBlank { "None recorded yet." }
 
         val watchBlock = watchedItems.take(20).joinToString("\n") {
-            "- [${it.appName}] ${it.content}"
+            val masked = SafetyGuardrails.redactSensitiveInfo(it.content).redactedText
+            "- [${it.appName}] $masked"
         }.ifBlank { "None captured yet." }
 
         val searchBlock = searchQueries.take(20).joinToString("\n") {
-            "- [${it.appName}] searched: ${it.content}"
+            val masked = SafetyGuardrails.redactSensitiveInfo(it.content).redactedText
+            "- [${it.appName}] searched: $masked"
         }.ifBlank { "None captured yet." }
 
         val prompt = """
@@ -248,6 +250,7 @@ class NexusVisionAndReportAi {
         """.trimIndent()
 
         try {
+            ensureFirebaseTokensReady()
             val jsonText = runWithFallback(primaryReportModel, fallbackReportModel) { model ->
                 val buffer = StringBuilder()
                 model.generateContentStream(prompt).collect { chunk ->
@@ -289,7 +292,60 @@ class NexusVisionAndReportAi {
             throw e
         } catch (e: Exception) {
             Log.e(TAG, "Behavior insight failed", e)
-            Result.failure(Exception(e.localizedMessage ?: "Couldn't generate AI behavioral insights."))
+            Result.failure(Exception(formatFirebaseError(e, "Couldn't generate AI behavioral insights.")))
+        }
+    }
+
+    /**
+     * Explicitly obtains App Check & Auth tokens before invoking Firebase.ai so that any underlying
+     * reCAPTCHA / DebugAppCheck provider exception is surfaced directly instead of being masked
+     * by a dummy error token into "Firebase App Check token is invalid".
+     */
+    private suspend fun ensureFirebaseTokensReady() {
+        val initErr = AppCheckDiagnostics.initError
+        if (!initErr.isNullOrBlank()) {
+            throw IllegalStateException(
+                "App Check setup failed (${AppCheckDiagnostics.activeProvider}): $initErr"
+            )
+        }
+        try {
+            val token = FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
+            if (token.token.isBlank()) {
+                throw IllegalStateException("App Check returned an empty token (${AppCheckDiagnostics.activeProvider}).")
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "App Check token retrieval failed [${AppCheckDiagnostics.activeProvider}]", e)
+            throw IllegalStateException(
+                "App Check [${AppCheckDiagnostics.activeProvider}] failed: ${e.localizedMessage ?: e.javaClass.simpleName}",
+                e
+            )
+        }
+
+        val currentUser = Firebase.auth.currentUser
+        if (currentUser != null) {
+            try {
+                currentUser.getIdToken(false).await()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Firebase Auth ID token refresh failed", e)
+                throw IllegalStateException(
+                    "Google/Firebase sign-in token expired (${e.localizedMessage ?: e.javaClass.simpleName}). Tap 'Switch account' and sign in again.",
+                    e
+                )
+            }
+        }
+    }
+
+    private fun formatFirebaseError(e: Exception, fallback: String): String {
+        val raw = e.localizedMessage?.trim().orEmpty().ifBlank { fallback }
+        val lower = raw.lowercase()
+        return if ("app check" in lower || ("token" in lower && "invalid" in lower)) {
+            "$raw [Provider: ${AppCheckDiagnostics.activeProvider}]"
+        } else {
+            raw
         }
     }
 

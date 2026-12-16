@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -11,6 +13,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Pause
@@ -63,6 +68,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -72,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.ChatMessage
+import com.example.ai.SafetyGuardrails
 import com.example.data.OfflineLearningBank
 import com.example.ui.theme.SparkAquaCard
 import com.example.ui.theme.SparkDangerSoft
@@ -304,6 +311,7 @@ private fun SupportHomeView(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SupportChatView(
     messages: List<ChatMessage>,
@@ -319,6 +327,8 @@ private fun SupportChatView(
     onOpenTrustedAdult: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -360,6 +370,7 @@ private fun SupportChatView(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp)
+                    .testTag("crisis_help_banner")
             ) {
                 Column(
                     modifier = Modifier.padding(12.dp),
@@ -381,11 +392,43 @@ private fun SupportChatView(
                         )
                     }
                     Text(
-                        text = "NEXUS is an AI helper, not an adult or emergency service. Please tell a parent, teacher, or trusted adult right now, or call local emergency services if anyone is in danger.",
+                        text = "NEXUS is an AI helper, not an adult or emergency service. Tell a trusted adult now, or tap a free helpline below:",
                         style = MaterialTheme.typography.bodyMedium.copy(color = SparkInk)
                     )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SafetyGuardrails.emergencyHelplines.forEach { helpline ->
+                            OutlinedButton(
+                                onClick = {
+                                    context.startActivity(
+                                        Intent(Intent.ACTION_DIAL, Uri.parse("tel:${helpline.number}"))
+                                    )
+                                },
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Call,
+                                    contentDescription = null,
+                                    tint = SparkDangerText,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = helpline.number,
+                                    color = SparkDangerText,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = "1098 CHILDLINE • 1930 Cybercrime • 14416 Tele-MANAS • 112/911/999 Emergency",
+                        style = MaterialTheme.typography.labelMedium.copy(color = SparkDangerText)
+                    )
                     TextButton(onClick = onOpenTrustedAdult) {
-                        Text("See Trusted Adult Guide →", color = SparkDangerText, fontWeight = FontWeight.Bold)
+                        Text("See Full Helpline & Trusted Adult Guide →", color = SparkDangerText, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -705,6 +748,7 @@ private fun TrustedAdultView(
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     var copiedRole by remember { mutableStateOf<String?>(null) }
 
     Column(
@@ -722,6 +766,66 @@ private fun TrustedAdultView(
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text("Back", color = SparkHeaderNavy, fontWeight = FontWeight.Bold)
+        }
+
+        Surface(
+            color = SparkDangerSoft,
+            shape = RoundedCornerShape(18.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("helplines_card")
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Free Child & Emergency Helplines",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = SparkDangerText,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                SafetyGuardrails.emergencyHelplines.forEach { helpline ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = helpline.title,
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    color = SparkInk,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                            Text(
+                                text = helpline.description,
+                                style = MaterialTheme.typography.bodySmall.copy(color = SparkMutedInk)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        OutlinedButton(
+                            onClick = {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_DIAL, Uri.parse("tel:${helpline.number}"))
+                                )
+                            },
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Call,
+                                contentDescription = "Dial ${helpline.title}",
+                                tint = SparkDangerText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(helpline.number, color = SparkDangerText, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
         }
 
         Text(
@@ -761,13 +865,13 @@ private fun TrustedAdultView(
                                 clipboard.setText(AnnotatedString(role.starterLine))
                                 copiedRole = role.title
                             },
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(48.dp)
                         ) {
                             Icon(
                                 imageVector = if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
                                 contentDescription = "Copy conversation starter for ${role.title}",
                                 tint = SparkTealPrimary,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

@@ -300,14 +300,14 @@ fun RewriteScreen(
                                                     onSelectOption(index)
                                                 },
                                                 modifier = Modifier
-                                                    .size(40.dp)
+                                                    .size(48.dp)
                                                     .testTag("rewrite_copy_$index")
                                             ) {
                                                 Icon(
                                                     imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
                                                     contentDescription = "Copy ${option.styleLabel} rewrite",
                                                     tint = SparkTealPrimary,
-                                                    modifier = Modifier.size(19.dp)
+                                                    modifier = Modifier.size(20.dp)
                                                 )
                                             }
                                         }

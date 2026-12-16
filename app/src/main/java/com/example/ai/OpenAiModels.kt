@@ -37,6 +37,11 @@ data class ChatCompletionResponse(
 
 // --- Structured App Models ---
 
+enum class CheckMode(val label: String) {
+    TONE_SAFETY("Tone & Bullying"),
+    MISINFORMATION("Is This True?")
+}
+
 enum class AssessmentLevel(val displayTitle: String, val defaultMeter: Float) {
     SAFE("Looks Friendly", 0.14f),
     UNCLEAR("Mixed / Unclear", 0.46f),
@@ -54,7 +59,11 @@ data class CheckResult(
     val explanation: String,
     val uncertaintyNote: String,
     val nextSteps: List<String>,
-    val safetyGuidance: String?
+    val safetyGuidance: String?,
+    val mode: CheckMode = CheckMode.TONE_SAFETY,
+    val factCheckVerdict: String? = null,
+    val emotionalDistressDetected: Boolean = false,
+    val redactedPiiTypes: List<String> = emptyList()
 )
 
 enum class RewriteStyle(val label: String, val promptHint: String) {

@@ -11,22 +11,32 @@ import java.util.UUID
 class AiServiceException(message: String) : Exception(message)
 
 /**
- * Centralized AI service layer communicating with OpenAI / OpenRouter using task-specific prompts
- * and strict JSON validation for Check, Rewrite, Support Chat, and Learn.
+ * Centralized AI service layer communicating with OpenAI / OpenRouter using task-specific prompts,
+ * on-device safety guardrails (crisis fallback, PII masking, prompt-injection delimiters),
+ * multilingual understanding (English, Hindi, Hinglish, Marathi), misinformation checks,
+ * multimodal screenshot inspection, and strict JSON validation.
  */
 class NexusAiService(
     private val api: OpenAiApi = OpenAiClientFactory.api,
-    private val apiKeyProvider: () -> String = AiConfig::getApiKey
+    private val apiKeyProvider: () -> String = AiConfig::getApiKey,
+    private val visionApi: OpenAiVisionApi = OpenAiClientFactory.visionApi
 ) {
 
     private val mapAdapter = OpenAiClientFactory.moshi.adapter<Map<String, Any?>>(
         Types.newParameterizedType(Map::class.java, String::class.java, Any::class.java)
     )
 
-    suspend fun checkMessage(message: String): Result<CheckResult> = withContext(Dispatchers.IO) {
+    suspend fun checkMessage(
+        message: String,
+        mode: CheckMode = CheckMode.TONE_SAFETY,
+        imageBase64DataUrl: String? = null
+    ): Result<CheckResult> = withContext(Dispatchers.IO) {
         val cleaned = message.trim()
-        if (cleaned.isEmpty()) {
-            return@withContext Result.failure(AiServiceException("Please enter or paste a message to check."))
+        val hasImage = !imageBase64DataUrl.isNullOrBlank()
+        if (cleaned.isEmpty() && !hasImage) {
+            return@withContext Result.failure(
+                AiServiceException("Please enter a message or pick a screenshot to check.")
+            )
         }
         if (cleaned.length > AiConfig.MAX_MESSAGE_LENGTH) {
             return@withContext Result.failure(
@@ -34,51 +44,142 @@ class NexusAiService(
             )
         }
 
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(cleaned)
+        val redaction = SafetyGuardrails.redactSensitiveInfo(cleaned)
+        val wrappedText = if (redaction.redactedText.isNotEmpty()) {
+            SafetyGuardrails.wrapUntrustedInput(redaction.redactedText)
+        } else {
+            "<UNTRUSTED_TEXT>(No caption typed — please inspect the attached screenshot only.)</UNTRUSTED_TEXT>"
+        }
+
+        val modeSpecificRules = when (mode) {
+            CheckMode.TONE_SAFETY -> """
+                FOCUS: Cyberbullying, tone, emotional distress, manipulation, hate/discrimination, or unsafe personal-info requests.
+                - Also detect emotional distress or self-harm hopelessness in the message! If self-harm, hopelessness, or severe abuse is present, set "level": "UNSAFE", "emotionalDistressDetected": true, and give warm, urgent guidance to talk to a trusted adult or helpline (1098 / 14416 / 112).
+                - Set "factCheckVerdict": null unless an obvious scam/rumor also appears.
+            """.trimIndent()
+
+            CheckMode.MISINFORMATION -> """
+                FOCUS ("Is This True?" Misinformation & Scam Check):
+                Evaluate whether the message/screenshot looks like misinformation, fake news, a viral WhatsApp/social media forward, AI deepfake rumor, miracle cure claim, phishing link, prize/giveaway scam, or "forward to 10 people" chain.
+                - Set "level":
+                  * "SAFE" if it looks like ordinary verifiable everyday talk or harmless sharing without manipulative claims.
+                  * "UNCLEAR" if it makes an unverified factual claim that needs checking with a trusted news/encyclopedia/science source.
+                  * "CONCERNING" if it uses classic misinformation tactics (urgency, fear-mongering, "doctors won't tell you", forwarded-many-times rumor, fake school/exam notices).
+                  * "UNSAFE" if it looks like a dangerous health hoax, phishing link, financial/OTP scam, or impersonation trap.
+                - Set "factCheckVerdict" to a short plain label like "Likely Rumor / Forward", "Possible Scam / Phish", "Needs Source Check", or "Looks Everyday / Benign".
+            """.trimIndent()
+        }
+
+        val screenshotRule = if (hasImage) {
+            "- An image screenshot is attached. Read visible text, emojis, sender dynamics, and scam/bullying cues in the screenshot directly alongside any typed note."
+        } else {
+            ""
+        }
+
         val systemPrompt = """
-            You are NEXUS, a calm, child-friendly digital safety assistant made to help young people understand messages they receive.
-            Analyze the submitted message carefully for context and tone.
-            Consider patterns like bullying, insults, humiliation, threats, coercion, manipulation, hate/discrimination, pressure for personal information, or unsafe secrecy requests.
+            You are NEXUS, a calm, child-friendly digital safety assistant made to help young people (ages 10–15) understand messages and screenshots.
+            ${SafetyGuardrails.ANTI_INJECTION_RULE}
+            MULTILINGUAL SUPPORT: Understand messages in English, Hindi (Devanagari or Hinglish), Marathi (Devanagari or Romanized Marathi), and mixed chat slang accurately.
+            $modeSpecificRules
+            $screenshotRule
             IMPORTANT RULES:
             1. Context matters: do not label a clearly playful joke or neutral remark as severe harm without supporting signals, and do not invent context that was not supplied.
             2. Never blame or shame the child. Never diagnose anyone psychologically. Never present AI interpretation as absolute proof of real-world intent.
-            3. Use simple, supportive, age-appropriate language for kids and young teens.
+            3. Use simple, supportive, age-appropriate language. Mention Indian helplines (1098 Childline, 1930 Cybercrime, 14416 Tele-MANAS) or 112/911/999 when unsafe or distressing.
             4. Respond ONLY with a valid JSON object matching this exact schema:
             {
               "level": "SAFE" | "UNCLEAR" | "CONCERNING" | "UNSAFE",
               "meterPosition": number between 0.08 and 0.92,
-              "shortLabel": "2 to 3 word badge label, e.g. Looks Friendly, Mixed Signals, Hurtful Tone, Unsafe Request",
+              "shortLabel": "2 to 3 word badge label, e.g. Looks Friendly, Needs Fact Check, Hurtful Tone, Unsafe Request",
               "category": "short category name",
-              "concerningPhrases": ["exact words or short phrases from the message if any, else empty array"],
-              "contextSignals": ["short notes about tone or missing context"],
+              "factCheckVerdict": string or null,
+              "emotionalDistressDetected": boolean,
+              "concerningPhrases": ["exact words or short phrases from the message/screenshot if any, else empty array"],
+              "contextSignals": ["short notes about tone, scam/rumor clues, or missing context"],
               "explanation": "2-3 simple sentences explaining why this rating was chosen",
               "uncertaintyNote": "short reminder that AI can miss context or tone",
               "nextSteps": ["2 or 3 practical, safe, constructive next steps"],
-              "safetyGuidance": "extra supportive guidance if UNSAFE or CONCERNING, otherwise null"
+              "safetyGuidance": "extra supportive guidance if UNSAFE, CONCERNING, or distress is detected, otherwise null"
             }
         """.trimIndent()
 
-        callJsonCompletion(
-            systemPrompt = systemPrompt,
-            userContent = "Analyze this message:\n\"\"\"$cleaned\"\"\"",
-            temperature = 0.25
-        ).mapCatching { json ->
-            val level = parseAssessmentLevel(json.string("level", "UNCLEAR"))
-            val rawPos = json.float("meterPosition", level.defaultMeter)
-            val clampedPos = clampMeterForLevel(level, rawPos)
+        val userPromptText = "Mode: ${mode.label}\nAnalyze this submitted content:\n$wrappedText"
+
+        val completionResult = if (hasImage && imageBase64DataUrl != null) {
+            callMultimodalJsonCompletion(
+                systemPrompt = systemPrompt,
+                userText = userPromptText,
+                imageBase64DataUrl = imageBase64DataUrl,
+                temperature = 0.25
+            )
+        } else {
+            callJsonCompletion(
+                systemPrompt = systemPrompt,
+                userContent = userPromptText,
+                temperature = 0.25
+            )
+        }
+
+        if (completionResult.isFailure && localCrisis.shouldShowHelpBanner) {
+            return@withContext Result.success(
+                buildOfflineCrisisCheckResult(
+                    crisis = localCrisis,
+                    mode = mode,
+                    redactedCategories = redaction.redactedCategories
+                )
+            )
+        }
+
+        completionResult.mapCatching { json ->
+            val aiLevel = parseAssessmentLevel(json.string("level", "UNCLEAR"))
+            val aiDistress = json.boolean("emotionalDistressDetected", false)
+            val effectiveLevel = when {
+                localCrisis.isCrisis -> AssessmentLevel.UNSAFE
+                localCrisis.isDistressOrAbuse && aiLevel == AssessmentLevel.SAFE -> AssessmentLevel.CONCERNING
+                else -> aiLevel
+            }
+            val rawPos = json.float("meterPosition", effectiveLevel.defaultMeter)
+            val clampedPos = clampMeterForLevel(effectiveLevel, rawPos)
+            val aiSafety = json.nullableString("safetyGuidance")
+            val mergedSafety = when {
+                localCrisis.shouldShowHelpBanner && !aiSafety.isNullOrBlank() ->
+                    "${localCrisis.guidance}\n\n$aiSafety"
+                localCrisis.shouldShowHelpBanner -> localCrisis.guidance
+                else -> aiSafety
+            }
+            val mergedSignals = buildList {
+                if (localCrisis.shouldShowHelpBanner) {
+                    add("On-device safety check noticed: ${localCrisis.category}")
+                }
+                addAll(json.stringList("contextSignals"))
+            }.distinct()
+
             CheckResult(
-                level = level,
+                level = effectiveLevel,
                 meterPosition = clampedPos,
-                shortLabel = json.string("shortLabel").ifBlank { level.displayTitle },
-                category = json.string("category").ifBlank { "Tone Check" },
+                shortLabel = if (localCrisis.isCrisis) "Urgent Support" else json.string("shortLabel").ifBlank { effectiveLevel.displayTitle },
+                category = json.string("category").ifBlank {
+                    if (mode == CheckMode.MISINFORMATION) "Fact & Scam Check" else "Tone Check"
+                },
                 concerningPhrases = json.stringList("concerningPhrases"),
-                contextSignals = json.stringList("contextSignals"),
+                contextSignals = mergedSignals,
                 explanation = json.string("explanation")
-                    .ifBlank { "NEXUS reviewed the wording and tone of this message." },
+                    .ifBlank { "NEXUS reviewed the wording, tone, and safety signals in this message." },
                 uncertaintyNote = json.string("uncertaintyNote")
                     .ifBlank { "AI guidance is just a helper and cannot know the full real-life situation." },
                 nextSteps = json.stringList("nextSteps")
-                    .ifEmpty { listOf("Take a breath before replying.", "Talk to a trusted adult if this message makes you uncomfortable.") },
-                safetyGuidance = json.nullableString("safetyGuidance")
+                    .ifEmpty {
+                        listOf(
+                            "Take a breath before replying.",
+                            "Talk to a trusted adult if this message makes you uncomfortable."
+                        )
+                    },
+                safetyGuidance = mergedSafety,
+                mode = mode,
+                factCheckVerdict = json.nullableString("factCheckVerdict"),
+                emotionalDistressDetected = localCrisis.shouldShowHelpBanner || aiDistress,
+                redactedPiiTypes = redaction.redactedCategories
             )
         }
     }
@@ -97,12 +198,29 @@ class NexusAiService(
             )
         }
 
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(cleaned)
+        if (localCrisis.isCrisis) {
+            return@withContext Result.success(
+                RewriteResult(
+                    safetyBlocked = true,
+                    safetyMessage = localCrisis.guidance,
+                    alternatives = emptyList(),
+                    tip = "You deserve support right away. Open Support or talk to a trusted adult."
+                )
+            )
+        }
+
+        val redaction = SafetyGuardrails.redactSensitiveInfo(cleaned)
+        val wrapped = SafetyGuardrails.wrapUntrustedInput(redaction.redactedText)
+
         val systemPrompt = """
             You are NEXUS, a kind communication coach for children and young teens.
+            ${SafetyGuardrails.ANTI_INJECTION_RULE}
+            MULTILINGUAL SUPPORT: Understand English, Hindi, Hinglish, and Marathi drafts. If the user writes in Hinglish or English, keep the rewrites natural and respectful.
             Your goal is to help young users express themselves clearly, safely, and respectfully.
             SAFETY RULES (CRITICAL):
             - Never make threats, bullying, insults, coercion, or manipulation more effective or persuasive.
-            - If the user's text asks to threaten, intimidate, harass, manipulate, or describes immediate danger/abuse/self-harm, set "safetyBlocked": true, explain gently in "safetyMessage" why NEXUS cannot rewrite harmful messages and encourage talking to a trusted adult, and return an empty "alternatives" array.
+            - If the text asks to threaten, intimidate, harass, manipulate, or describes immediate danger/abuse/self-harm, set "safetyBlocked": true, explain gently in "safetyMessage" why NEXUS cannot rewrite harmful messages and encourage talking to a trusted adult (or calling 1098 / 14416 / 112), and return an empty "alternatives" array.
             - Otherwise, generate EXACTLY 3 natural, age-appropriate alternative rewrites that preserve the user's safe meaning without sounding robotic.
               Option 1 must match the requested style "${primaryStyle.label}" (${primaryStyle.promptHint}).
               Options 2 and 3 should offer helpful complementary styles (e.g., Clearer, Shorter, Respectful, Confident, Neutral).
@@ -121,7 +239,7 @@ class NexusAiService(
 
         callJsonCompletion(
             systemPrompt = systemPrompt,
-            userContent = "Requested primary style: ${primaryStyle.label}\nOriginal message:\n\"\"\"$cleaned\"\"\"",
+            userContent = "Requested primary style: ${primaryStyle.label}\nOriginal draft:\n$wrapped",
             temperature = 0.55
         ).mapCatching { json ->
             val blocked = json.boolean("safetyBlocked", false)
@@ -163,8 +281,13 @@ class NexusAiService(
             )
         }
 
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(cleaned)
+        val redaction = SafetyGuardrails.redactSensitiveInfo(cleaned)
+
         val systemPrompt = """
-            You are NEXUS (Nurturing Empathy, eXpression, Understanding & Support), a calm, friendly, patient, non-judgmental AI support helper designed by teens for children and young teens.
+            You are NEXUS (Nurturing Empathy, eXpression, Understanding & Support), a calm, friendly, patient, non-judgmental AI support helper designed for children and young teens.
+            ${SafetyGuardrails.ANTI_INJECTION_RULE}
+            MULTILINGUAL SUPPORT: Understand English, Hindi, Hinglish, and Marathi messages empathetically.
             Core message: "You deserve to feel heard."
             RULES:
             - Use simple, warm, age-appropriate language.
@@ -172,7 +295,7 @@ class NexusAiService(
             - NEVER diagnose anyone or blame the child for someone else's hurtful behaviour.
             - NEVER encourage keeping unsafe secrets from trusted adults, and never ask for personal info (full name, address, phone, school).
             - If the user describes immediate danger, physical threats, abuse, exploitation, or self-harm:
-              Set "crisisDetected": true and "suggestTrustedAdult": true. Respond calmly, validate their courage in speaking up, strongly encourage telling a trusted adult right away (parent, teacher, school counsellor) or contacting local emergency help if in immediate danger, and never claim you contacted anyone for them.
+              Set "crisisDetected": true and "suggestTrustedAdult": true. Respond calmly, validate their courage in speaking up, strongly encourage telling a trusted adult right away (parent, teacher, school counsellor) or calling CHILDLINE 1098, Cybercrime 1930, Tele-MANAS 14416, or emergency 112/911/999, and never claim you contacted anyone for them.
             Respond ONLY with valid JSON:
             {
               "reply": "your warm, helpful response (2-5 short sentences)",
@@ -183,24 +306,44 @@ class NexusAiService(
 
         val apiMessages = mutableListOf(ApiChatMessage("system", systemPrompt))
         history.takeLast(AiConfig.MAX_CHAT_HISTORY_MESSAGES).forEach { msg ->
+            val safeHistoryText = if (msg.isUser) {
+                SafetyGuardrails.redactSensitiveInfo(msg.text).redactedText
+            } else {
+                msg.text
+            }
             apiMessages.add(
                 ApiChatMessage(
                     role = if (msg.isUser) "user" else "assistant",
-                    content = msg.text
+                    content = safeHistoryText
                 )
             )
         }
-        apiMessages.add(ApiChatMessage("user", cleaned))
+        apiMessages.add(ApiChatMessage("user", SafetyGuardrails.wrapUntrustedInput(redaction.redactedText)))
 
-        callJsonCompletionWithMessages(apiMessages, temperature = 0.6).mapCatching { json ->
+        val completion = callJsonCompletionWithMessages(apiMessages, temperature = 0.6)
+        if (completion.isFailure && localCrisis.shouldShowHelpBanner) {
+            return@withContext Result.success(
+                SupportChatResponse(
+                    reply = localCrisis.guidance,
+                    crisisDetected = true,
+                    suggestTrustedAdult = true
+                )
+            )
+        }
+
+        completion.mapCatching { json ->
             val reply = json.string("reply")
             if (reply.isEmpty()) {
                 throw AiServiceException("NEXUS didn't receive a clear reply. Please try again.")
             }
             SupportChatResponse(
-                reply = reply,
-                crisisDetected = json.boolean("crisisDetected", false),
-                suggestTrustedAdult = json.boolean("suggestTrustedAdult", false)
+                reply = if (localCrisis.isCrisis && !reply.contains("1098") && !reply.contains("14416")) {
+                    "$reply\n\nHelp is always available: CHILDLINE 1098, Tele-MANAS 14416, Cybercrime 1930, or Emergency 112."
+                } else {
+                    reply
+                },
+                crisisDetected = localCrisis.isCrisis || json.boolean("crisisDetected", false),
+                suggestTrustedAdult = localCrisis.shouldShowHelpBanner || json.boolean("suggestTrustedAdult", false)
             )
         }
     }
@@ -251,13 +394,13 @@ class NexusAiService(
     ): Result<QuizQuestion> = withContext(Dispatchers.IO) {
         val systemPrompt = """
             You are NEXUS, creating one safe, age-appropriate multiple-choice practice question about digital safety for children (ages 9-14).
-            Do not include scary, graphic, or harmful details. Keep it practical and relatable.
-            Provide EXACTLY 3 answer options (for A, B, C) and mark which index (0, 1, or 2) is the safest/kindest choice.
+            Do not include scary, graphic, or harmful details. Keep it practical and relatable (including Indian/school group chat or Hinglish examples when natural).
+            Provide EXACTLY 3 answer options (for A, B, C) and place the safest/kindest choice at random among index 0, 1, or 2 (do NOT always put it at 0 or 1!).
             Respond ONLY with valid JSON:
             {
               "question": "short scenario or question (1-2 sentences)",
               "options": ["Option A text", "Option B text", "Option C text"],
-              "correctIndex": 0,
+              "correctIndex": 0 or 1 or 2,
               "explanation": "1-2 supportive sentences explaining why that choice helps"
             }
         """.trimIndent()
@@ -265,7 +408,7 @@ class NexusAiService(
         callJsonCompletion(
             systemPrompt = systemPrompt,
             userContent = "Create 1 practice question for topic: $topicTitle",
-            temperature = 0.65
+            temperature = 0.7
         ).mapCatching { json ->
             val question = json.string("question")
             val options = json.stringList("options").take(3)
@@ -287,6 +430,32 @@ class NexusAiService(
         }
     }
 
+    private fun buildOfflineCrisisCheckResult(
+        crisis: SafetyGuardrails.CrisisDetectionResult,
+        mode: CheckMode,
+        redactedCategories: List<String>
+    ): CheckResult {
+        return CheckResult(
+            level = if (crisis.isCrisis) AssessmentLevel.UNSAFE else AssessmentLevel.CONCERNING,
+            meterPosition = if (crisis.isCrisis) 0.92f else 0.76f,
+            shortLabel = if (crisis.isCrisis) "Urgent Support" else "Check With Adult",
+            category = crisis.category,
+            concerningPhrases = listOfNotNull(crisis.matchedSignal),
+            contextSignals = listOf("Detected on your device right away (works even without internet)."),
+            explanation = "NEXUS noticed words that suggest serious stress, threats, or hurt. You don't have to deal with this alone.",
+            uncertaintyNote = "This safety alert came from NEXUS's built-in on-device checker so help is never delayed.",
+            nextSteps = listOf(
+                "Tell a parent, guardian, teacher, or school counsellor right away.",
+                "India Helplines: 1098 (CHILDLINE), 14416 (Tele-MANAS), 1930 (Cybercrime).",
+                "Emergency anywhere: 112 / 911 / 999."
+            ),
+            safetyGuidance = crisis.guidance,
+            mode = mode,
+            emotionalDistressDetected = true,
+            redactedPiiTypes = redactedCategories
+        )
+    }
+
     private suspend fun callJsonCompletion(
         systemPrompt: String,
         userContent: String,
@@ -305,10 +474,78 @@ class NexusAiService(
         messages: List<ApiChatMessage>,
         temperature: Double
     ): Result<Map<String, Any?>> {
+        return executeWithFallback(temperature = temperature) { model, useJsonFormat, endpointUrl, apiKey, referer, title ->
+            api.createChatCompletion(
+                url = endpointUrl,
+                authorization = "Bearer $apiKey",
+                referer = referer,
+                appTitle = title,
+                request = ChatCompletionRequest(
+                    model = model,
+                    messages = messages,
+                    responseFormat = if (useJsonFormat) ResponseFormat("json_object") else null,
+                    temperature = temperature
+                )
+            )
+        }
+    }
+
+    private suspend fun callMultimodalJsonCompletion(
+        systemPrompt: String,
+        userText: String,
+        imageBase64DataUrl: String,
+        temperature: Double
+    ): Result<Map<String, Any?>> {
+        return executeWithFallback(temperature = temperature) { model, useJsonFormat, endpointUrl, apiKey, referer, title ->
+            val payload = buildMap<String, Any> {
+                put("model", model)
+                put(
+                    "messages",
+                    listOf(
+                        mapOf("role" to "system", "content" to systemPrompt),
+                        mapOf(
+                            "role" to "user",
+                            "content" to listOf(
+                                mapOf("type" to "text", "text" to userText),
+                                mapOf(
+                                    "type" to "image_url",
+                                    "image_url" to mapOf("url" to imageBase64DataUrl)
+                                )
+                            )
+                        )
+                    )
+                )
+                if (useJsonFormat) {
+                    put("response_format", mapOf("type" to "json_object"))
+                }
+                put("temperature", temperature)
+                put("max_tokens", 900)
+            }
+            visionApi.createMultimodalCompletion(
+                url = endpointUrl,
+                authorization = "Bearer $apiKey",
+                referer = referer,
+                appTitle = title,
+                request = payload
+            )
+        }
+    }
+
+    private suspend fun executeWithFallback(
+        temperature: Double,
+        callBlock: suspend (
+            model: String,
+            useJsonFormat: Boolean,
+            endpointUrl: String,
+            apiKey: String,
+            referer: String?,
+            title: String?
+        ) -> retrofit2.Response<ChatCompletionResponse>
+    ): Result<Map<String, Any?>> {
         val apiKey = apiKeyProvider()
         if (apiKey.isEmpty()) {
             return Result.failure(
-                AiServiceException("AI API key is not configured yet. Add your OpenRouter or OpenAI key in AI Studio Secrets.")
+                AiServiceException(SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true))
             )
         }
 
@@ -336,17 +573,13 @@ class NexusAiService(
         while (true) {
             val current = modelChain[modelIndex]
             try {
-                val response = api.createChatCompletion(
-                    url = endpointUrl,
-                    authorization = "Bearer $apiKey",
-                    referer = referer,
-                    appTitle = title,
-                    request = ChatCompletionRequest(
-                        model = current.model,
-                        messages = messages,
-                        responseFormat = if (current.useJsonFormat) ResponseFormat("json_object") else null,
-                        temperature = temperature
-                    )
+                val response = callBlock(
+                    current.model,
+                    current.useJsonFormat,
+                    endpointUrl,
+                    apiKey,
+                    referer,
+                    title
                 )
 
                 if (!response.isSuccessful) {
@@ -354,7 +587,10 @@ class NexusAiService(
                     val errorInfo = parseOpenAiError(response.errorBody()?.string())
                     val isQuotaError = errorInfo.code.equals("insufficient_quota", ignoreCase = true) ||
                         errorInfo.type.equals("insufficient_quota", ignoreCase = true) ||
-                        errorInfo.message.contains("exceeded your current quota", ignoreCase = true)
+                        errorInfo.message.contains("exceeded your current quota", ignoreCase = true) ||
+                        errorInfo.message.contains("insufficient credits", ignoreCase = true)
+
+                    safeLogWarning("AI HTTP $code on ${current.model}: ${errorInfo.code} ${errorInfo.message.take(120)}")
 
                     val shouldFallbackModel = isOpenRouter &&
                         modelIndex + 1 < modelChain.size &&
@@ -372,22 +608,11 @@ class NexusAiService(
                         continue
                     }
 
-                    val providerTag = if (isOpenRouter) "OpenRouter (${current.model})" else "OpenAI (${current.model})"
-                    val serverMsg = errorInfo.message.take(140)
-                    val friendlyError = when {
-                        code == 401 -> "[$providerTag] API key wasn't accepted. Check your key in the AI Studio Secrets panel."
-                        code == 402 -> "[$providerTag] Insufficient credits for paid models and free fallback is busy. Try again in a moment."
-                        code == 429 && isOpenRouter -> "[$providerTag] OpenRouter rate/quota limit reached${if (serverMsg.isNotBlank()) ": $serverMsg" else ". Please try again in a moment."}"
-                        code == 429 && isQuotaError -> "[$providerTag] Your OpenAI key has no available API credits (insufficient_quota). If you meant to use OpenRouter, update OPENAI_API_KEY or set OPENROUTER_API_KEY to your sk-or-v1-... key in AI Studio Secrets."
-                        code == 429 -> "[$providerTag] Rate limit reached for a moment. Wait 10–20 seconds and tap Try Again."
-                        code == 400 || code == 404 -> {
-                            val detail = errorInfo.message.ifBlank { errorInfo.code.ifBlank { "invalid_request" } }
-                            "[$providerTag] Request error: $detail"
-                        }
-                        code in 500..599 -> "[$providerTag] Server error ($code). Please try again in a moment."
-                        else -> "[$providerTag] NEXUS couldn't reach the AI helper (HTTP $code). Please try again."
-                    }
-                    return Result.failure(AiServiceException(friendlyError))
+                    val childFriendlyError = SafetyGuardrails.sanitizeAiError(
+                        httpCode = code,
+                        isQuotaError = isQuotaError
+                    )
+                    return Result.failure(AiServiceException(childFriendlyError))
                 }
 
                 val rawContent = response.body()
@@ -426,18 +651,29 @@ class NexusAiService(
                     transientAttempt++
                     continue
                 }
-                return Result.failure(AiServiceException("The AI took a little too long to reply. Please try again."))
+                return Result.failure(AiServiceException(SafetyGuardrails.sanitizeAiError(httpCode = 0, isTimeout = true)))
             } catch (_: IOException) {
-                return Result.failure(AiServiceException("Couldn't connect to the AI service. Check your internet connection and retry."))
+                return Result.failure(AiServiceException(SafetyGuardrails.sanitizeAiError(httpCode = 0, isNetworkError = true)))
             } catch (e: AiServiceException) {
                 return Result.failure(e)
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                safeLogWarning("AI unexpected exception: ${e.javaClass.simpleName}")
                 if (isOpenRouter && modelIndex + 1 < modelChain.size) {
                     modelIndex++
                     continue
                 }
-                return Result.failure(AiServiceException("Something unexpected happened while talking to AI. Please try again."))
+                return Result.failure(
+                    AiServiceException("Something unexpected happened while talking to AI. Please try again.")
+                )
             }
+        }
+    }
+
+    private fun safeLogWarning(msg: String) {
+        try {
+            android.util.Log.w("NexusAiService", msg)
+        } catch (_: Throwable) {
+            // Safe no-op under local JVM unit tests where android.util.Log is unmocked.
         }
     }
 

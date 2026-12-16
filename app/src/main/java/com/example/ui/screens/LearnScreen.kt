@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,7 +35,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,19 +46,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.LearnAiExplanation
 import com.example.ai.QuizQuestion
+import com.example.data.ChooseYourPathStory
 import com.example.data.LearningTopic
 import com.example.data.OfflineLearningBank
+import com.example.data.StoryChoice
+import com.example.ui.theme.SparkAquaCard
 import com.example.ui.theme.SparkHeaderNavy
 import com.example.ui.theme.SparkInk
 import com.example.ui.theme.SparkLearnDarkTeal
 import com.example.ui.theme.SparkLearnLightTeal
+import com.example.ui.theme.SparkMintCard
 import com.example.ui.theme.SparkMutedInk
 import com.example.ui.theme.SparkSuccessSoft
 import com.example.ui.theme.SparkTealPrimary
 import com.example.ui.theme.SparkWarningSoft
+import com.example.ui.theme.SparkYellowCard
+import com.example.viewmodel.LearnSection
 
 @Composable
 fun LearnScreen(
+    learnSection: LearnSection,
     selectedTopic: LearningTopic,
     questions: List<QuizQuestion>,
     currentQuestionIndex: Int,
@@ -69,12 +77,20 @@ fun LearnScreen(
     aiLoading: Boolean,
     aiError: String?,
     aiExplanation: LearnAiExplanation?,
+    selectedStory: ChooseYourPathStory,
+    currentStoryNodeId: String,
+    lastStoryFeedback: String?,
+    storyPoints: Int,
+    onSelectLearnSection: (LearnSection) -> Unit,
     onSelectTopic: (LearningTopic) -> Unit,
     onSelectAnswer: (Int) -> Unit,
     onNextQuestion: () -> Unit,
     onRestartQuiz: () -> Unit,
     onAskAiExplain: () -> Unit,
     onGenerateAiQuestion: () -> Unit,
+    onSelectStory: (ChooseYourPathStory) -> Unit,
+    onChooseStoryOption: (StoryChoice) -> Unit,
+    onRestartStory: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val currentQuestion = questions.getOrNull(currentQuestionIndex)
@@ -86,6 +102,58 @@ fun LearnScreen(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Section toggle: Quiz & Topics vs Choose-Your-Path Interactive Stories
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            LearnSection.entries.forEach { section ->
+                val active = section == learnSection
+                FilterChip(
+                    selected = active,
+                    onClick = { onSelectLearnSection(section) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = if (section == LearnSection.QUIZ) Icons.Filled.Quiz else Icons.Filled.AutoStories,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text = section.label,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = SparkTealPrimary,
+                        selectedLabelColor = Color.White,
+                        selectedLeadingIconColor = Color.White,
+                        containerColor = SparkAquaCard.copy(alpha = 0.5f),
+                        labelColor = SparkHeaderNavy,
+                        iconColor = SparkTealPrimary
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .testTag("learn_section_${section.name.lowercase()}")
+                )
+            }
+        }
+
+        if (learnSection == LearnSection.STORIES) {
+            InteractiveStoriesContent(
+                selectedStory = selectedStory,
+                currentNodeId = currentStoryNodeId,
+                lastFeedback = lastStoryFeedback,
+                storyPoints = storyPoints,
+                onSelectStory = onSelectStory,
+                onChooseOption = onChooseStoryOption,
+                onRestartStory = onRestartStory
+            )
+            return
+        }
+
         // Horizontal topic selector (all 10 bundled offline safety topics)
         Row(
             modifier = Modifier
@@ -114,7 +182,7 @@ fun LearnScreen(
             }
         }
 
-        // Layered double-box question/lesson card matching Figma Learn screen
+        // Layered double-box question/lesson card
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -188,7 +256,7 @@ fun LearnScreen(
             }
         }
 
-        // Stacked layered A / B / C capsules matching Figma Learn screen
+        // Stacked layered A / B / C capsules
         if (!quizCompleted && currentQuestion != null) {
             val letters = listOf("A", "B", "C")
             currentQuestion.options.take(3).forEachIndexed { index, optionText ->
@@ -251,7 +319,6 @@ fun LearnScreen(
                 }
             }
 
-            // Immediate encouraging feedback & explanation
             if (selectedAnswerIndex != null) {
                 val gotBest = selectedAnswerIndex == currentQuestion.correctIndex
                 Surface(
@@ -289,7 +356,7 @@ fun LearnScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = SparkTealPrimary),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(46.dp)
+                                .height(48.dp)
                                 .testTag("learn_next_button")
                         ) {
                             Text(
@@ -314,7 +381,7 @@ fun LearnScreen(
             }
         }
 
-        // Offline topic takeaway + OpenAI helper actions
+        // Offline topic takeaway + AI helper actions
         Surface(
             color = Color(0xFFF3F9FA),
             shape = RoundedCornerShape(18.dp),
@@ -345,7 +412,7 @@ fun LearnScreen(
                         enabled = !aiLoading,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(48.dp)
                             .testTag("learn_ai_explain_button")
                     ) {
                         Icon(
@@ -363,7 +430,7 @@ fun LearnScreen(
                         enabled = !aiLoading,
                         modifier = Modifier
                             .weight(1f)
-                            .height(44.dp)
+                            .height(48.dp)
                             .testTag("learn_ai_generate_button")
                     ) {
                         Text("New AI Question", color = SparkTealPrimary, maxLines = 1, fontSize = 12.sp)
@@ -415,6 +482,192 @@ fun LearnScreen(
                                 style = MaterialTheme.typography.labelMedium.copy(color = SparkHeaderNavy)
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InteractiveStoriesContent(
+    selectedStory: ChooseYourPathStory,
+    currentNodeId: String,
+    lastFeedback: String?,
+    storyPoints: Int,
+    onSelectStory: (ChooseYourPathStory) -> Unit,
+    onChooseOption: (StoryChoice) -> Unit,
+    onRestartStory: () -> Unit
+) {
+    val node = selectedStory.nodes[currentNodeId] ?: selectedStory.nodes[selectedStory.startNodeId]
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text(
+            text = "Choose-Your-Path Stories (Works Offline)",
+            style = MaterialTheme.typography.titleMedium.copy(
+                color = SparkHeaderNavy,
+                fontWeight = FontWeight.Bold
+            )
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OfflineLearningBank.stories.forEach { story ->
+                val active = story.id == selectedStory.id
+                FilterChip(
+                    selected = active,
+                    onClick = { onSelectStory(story) },
+                    label = {
+                        Text(
+                            text = story.title,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = SparkLearnDarkTeal,
+                        selectedLabelColor = Color.White,
+                        containerColor = SparkMintCard,
+                        labelColor = SparkInk
+                    )
+                )
+            }
+        }
+
+        if (!lastFeedback.isNullOrBlank()) {
+            Surface(
+                color = SparkYellowCard,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Outcome: $lastFeedback",
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = SparkInk,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        if (node != null) {
+            Surface(
+                color = SparkLearnDarkTeal,
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("story_node_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = selectedStory.subtitle,
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontWeight = FontWeight.Bold
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            color = Color.White.copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(50)
+                        ) {
+                            Text(
+                                text = "Kindness Pts: $storyPoints",
+                                style = MaterialTheme.typography.labelMedium.copy(color = Color.White),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    if (node.isEnding && !node.endingTitle.isNullOrBlank()) {
+                        Text(
+                            text = node.endingTitle,
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        )
+                    }
+
+                    Text(
+                        text = node.situation,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            color = Color.White,
+                            lineHeight = 23.sp
+                        )
+                    )
+
+                    if (node.isEnding && !node.endingTakeaway.isNullOrBlank()) {
+                        Surface(
+                            color = Color.White.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                text = "Takeaway: ${node.endingTakeaway}",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (node.isEnding) {
+                Button(
+                    onClick = onRestartStory,
+                    colors = ButtonDefaults.buttonColors(containerColor = SparkTealPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("story_replay_button")
+                ) {
+                    Icon(imageVector = Icons.Filled.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Replay This Story")
+                }
+            } else {
+                Text(
+                    text = "What would you do?",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = SparkHeaderNavy,
+                        fontWeight = FontWeight.Bold
+                    )
+                )
+                node.choices.forEachIndexed { idx, choice ->
+                    Surface(
+                        color = SparkMintCard,
+                        shape = RoundedCornerShape(18.dp),
+                        onClick = { onChooseOption(choice) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("story_choice_$idx")
+                    ) {
+                        Text(
+                            text = "${idx + 1}. ${choice.label}",
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                color = SparkInk,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            modifier = Modifier.padding(14.dp)
+                        )
                     }
                 }
             }
