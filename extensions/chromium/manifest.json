@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "NEXUS — KindSpace Safety Guard",
-  "version": "1.0.0",
-  "description": "Real-time Grammarly-style tone checker & harassment blocker for kids and teens. Blocks cyberbullying, cruelty, and private info leaks before posting.",
+  "version": "1.0.1",
+  "description": "Real-time Grammarly-style tone checker & harassment blocker for social media comments and messaging apps (Discord, WhatsApp, Matrix, Reddit, Threads, YouTube).",
   "permissions": [
     "storage",
     "activeTab"
@@ -31,8 +31,30 @@
   "content_scripts": [
     {
       "matches": [
-        "http://*/*",
-        "https://*/*"
+        "*://*.youtube.com/*",
+        "*://*.reddit.com/*",
+        "*://*.threads.net/*",
+        "*://*.threads.com/*",
+        "*://*.instagram.com/*",
+        "*://*.facebook.com/*",
+        "*://*.messenger.com/*",
+        "*://*.x.com/*",
+        "*://*.twitter.com/*",
+        "*://*.tiktok.com/*",
+        "*://*.bsky.app/*",
+        "*://*.mastodon.social/*",
+        "*://*.linkedin.com/*",
+        "*://*.twitch.tv/*",
+        "*://*.discord.com/*",
+        "*://*.whatsapp.com/*",
+        "*://*.telegram.org/*",
+        "*://*.element.io/*",
+        "*://*.matrix.org/*",
+        "*://chat.mozilla.org/*",
+        "*://*.cinny.in/*",
+        "*://*.slack.com/*",
+        "*://messages.google.com/*",
+        "*://*.snapchat.com/*"
       ],
       "js": [
         "guardrails.js",

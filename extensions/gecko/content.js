@@ -7,6 +7,225 @@
 
   const ext = typeof browser !== "undefined" ? browser : chrome;
   const Guardrails = window.NexusGuardrails;
+
+  const MESSAGING_DOMAINS = [
+    "discord.com",
+    "whatsapp.com",
+    "telegram.org",
+    "messenger.com",
+    "element.io",
+    "matrix.org",
+    "chat.mozilla.org",
+    "cinny.in",
+    "slack.com",
+    "messages.google.com",
+    "snapchat.com"
+  ];
+
+  const VIDEO_OR_STREAM_COMMENT_DOMAINS = [
+    "youtube.com",
+    "twitch.tv"
+  ];
+
+  const SOCIAL_FORUM_DOMAINS = [
+    "reddit.com",
+    "threads.net",
+    "threads.com",
+    "instagram.com",
+    "facebook.com",
+    "x.com",
+    "twitter.com",
+    "tiktok.com",
+    "bsky.app",
+    "mastodon.social",
+    "linkedin.com"
+  ];
+
+  const ALL_SUPPORTED_DOMAINS = [
+    ...MESSAGING_DOMAINS,
+    ...VIDEO_OR_STREAM_COMMENT_DOMAINS,
+    ...SOCIAL_FORUM_DOMAINS
+  ];
+
+  const EXCLUDED_INPUT_TYPES = new Set([
+    "search",
+    "password",
+    "email",
+    "url",
+    "number",
+    "tel",
+    "hidden",
+    "checkbox",
+    "radio",
+    "file",
+    "date",
+    "datetime-local",
+    "time",
+    "month",
+    "week",
+    "color",
+    "range"
+  ]);
+
+  const EXCLUDED_META_RE = /\b(search|find|filter|query|lookup|explore|jump\s+to|where\s+would\s+you\s+like|prompt|ask\s*ai|instructions?|title|subject|headline|email|e-mail|username|user\s*name|password|passcode|otp|phone|mobile|address|zip|postal|coupon|promo|report\s*reason|bio|website|url|link|nickname|channel\s*name|server\s*name)\b/i;
+  const EXPLICIT_COMMENT_OR_CHAT_RE = /\b(comment|reply|replies|message|chat|thread|say something|thoughts|conversation|post)\b/i;
+
+  function hostMatches(hostname, domain) {
+    const clean = (hostname || "").toLowerCase();
+    return clean === domain || clean.endsWith("." + domain);
+  }
+
+  function matchesDomainList(hostname, list) {
+    return list.some((domain) => hostMatches(hostname, domain));
+  }
+
+  function isSupportedHost(hostname) {
+    return matchesDomainList(hostname, ALL_SUPPORTED_DOMAINS);
+  }
+
+  function safeAttr(el, name) {
+    return el && typeof el.getAttribute === "function" ? (el.getAttribute(name) || "") : "";
+  }
+
+  function collectElementMeta(el) {
+    return [
+      el.id,
+      safeAttr(el, "name"),
+      safeAttr(el, "placeholder"),
+      safeAttr(el, "aria-label"),
+      safeAttr(el, "data-testid"),
+      safeAttr(el, "data-placeholder"),
+      safeAttr(el, "title")
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+  }
+
+  function closestMatch(el, selector) {
+    return el && typeof el.closest === "function" ? el.closest(selector) : null;
+  }
+
+  function isExcludedNonChatInput(el) {
+    if (!el) return true;
+    if (closestMatch(el, ".nexus-ext-popover, .nexus-ext-badge")) return true;
+    if (el.disabled || el.readOnly) return true;
+
+    const tag = (el.tagName || "").toUpperCase();
+    const type = safeAttr(el, "type").toLowerCase();
+    const role = safeAttr(el, "role").toLowerCase();
+    const enterKeyHint = safeAttr(el, "enterkeyhint").toLowerCase();
+
+    if (tag === "INPUT" && EXCLUDED_INPUT_TYPES.has(type)) return true;
+    if (role === "searchbox" || enterKeyHint === "search") return true;
+
+    // Reject elements inside site search wrappers or header/nav search forms
+    if (
+      closestMatch(
+        el,
+        '[role="search"], [role="searchbox"], ytd-searchbox, reddit-search-large, faceplate-search-input, form[role="search"], form[action*="search" i], header nav'
+      )
+    ) {
+      return true;
+    }
+
+    const meta = collectElementMeta(el);
+    if (meta && EXCLUDED_META_RE.test(meta)) return true;
+
+    return false;
+  }
+
+  function isAllowedComposerForHost(el, hostname) {
+    const cleanHost = (hostname || (typeof window !== "undefined" && window.location && window.location.hostname) || "").toLowerCase();
+    if (!isSupportedHost(cleanHost)) return false;
+    if (isExcludedNonChatInput(el)) return false;
+
+    const tag = (el.tagName || "").toUpperCase();
+    const isContentEditable =
+      Boolean(el.isContentEditable) ||
+      safeAttr(el, "contenteditable").toLowerCase() === "true" ||
+      safeAttr(el, "contenteditable") === "" && el.hasAttribute && el.hasAttribute("contenteditable") ||
+      safeAttr(el, "role").toLowerCase() === "textbox";
+
+    const isTextArea = tag === "TEXTAREA";
+    const isTextInput = tag === "INPUT" && ["", "text"].includes(safeAttr(el, "type").toLowerCase());
+    if (!isTextArea && !isContentEditable && !isTextInput) return false;
+
+    const meta = collectElementMeta(el);
+
+    // YouTube: strictly comments, replies, and live chat — never video search or studio metadata
+    if (hostMatches(cleanHost, "youtube.com")) {
+      if (isTextInput) return false;
+      const inYtCommentOrChat = Boolean(
+        closestMatch(
+          el,
+          "ytd-commentbox, ytd-comment-simplebox-renderer, ytd-comments, ytd-comment-reply-dialog-renderer, yt-live-chat-text-input-field-renderer, #commentbox, #simple-box"
+        )
+      );
+      const isYtCommentRoot = el.id === "contenteditable-root";
+      const hasCommentOrChatLabel = /\b(comment|reply|chat|say something)\b/i.test(meta);
+      return isContentEditable && (inYtCommentOrChat || isYtCommentRoot || hasCommentOrChatLabel);
+    }
+
+    // Twitch: strictly stream chat box
+    if (hostMatches(cleanHost, "twitch.tv")) {
+      if (isTextInput) return false;
+      const inTwitchChat = Boolean(closestMatch(el, '[data-a-target="chat-input"], .chat-input'));
+      const hasChatLabel = /\b(chat|send a message|reply)\b/i.test(meta);
+      return (isContentEditable || isTextArea) && (inTwitchChat || hasChatLabel);
+    }
+
+    // Reddit: comments, replies, and chat/post-body composers — never Reddit search or post titles
+    if (hostMatches(cleanHost, "reddit.com")) {
+      if (isTextInput) return false;
+      const inRedditComposer = Boolean(
+        closestMatch(
+          el,
+          'shreddit-composer, shreddit-comment-composer, [slot="rte"], .public-DraftEditor-content, form.usertext, [data-testid="comment-submission-form-richtext"]'
+        )
+      );
+      return isContentEditable || isTextArea || inRedditComposer;
+    }
+
+    // Messaging applications (Discord, WhatsApp, Element/Matrix, Telegram, Messenger, Slack, Google Messages, Snapchat)
+    if (matchesDomainList(cleanHost, MESSAGING_DOMAINS)) {
+      if (isTextInput) {
+        return EXPLICIT_COMMENT_OR_CHAT_RE.test(meta);
+      }
+      return isContentEditable || isTextArea;
+    }
+
+    // Threads, Instagram, Facebook, X, TikTok, Bluesky, Mastodon, LinkedIn
+    if (isTextInput) {
+      return EXPLICIT_COMMENT_OR_CHAT_RE.test(meta);
+    }
+    return isContentEditable || isTextArea;
+  }
+
+  function resolveEditableHost(el) {
+    if (!el || el.nodeType !== 1) return null;
+    const tag = (el.tagName || "").toUpperCase();
+    if (tag === "TEXTAREA" || tag === "INPUT") return el;
+    return (
+      closestMatch(
+        el,
+        '[contenteditable="true"], [contenteditable=""], [role="textbox"], .mx_BasicMessageComposer_input, [data-slate-editor="true"]'
+      ) || el
+    );
+  }
+
+  function isEditableField(el) {
+    if (!el || el.nodeType !== 1) return false;
+    return isAllowedComposerForHost(el, window.location && window.location.hostname);
+  }
+
+  window.NexusTargetFilter = {
+    isSupportedHost,
+    isExcludedNonChatInput,
+    isAllowedComposerForHost,
+    resolveEditableHost
+  };
+
   if (!Guardrails) return;
 
   let settings = {
@@ -87,28 +306,14 @@
     });
   }
 
-  function isEditableField(el) {
-    if (!el || el.nodeType !== Node.ELEMENT_NODE) return false;
-    if (el.closest && el.closest(".nexus-ext-popover, .nexus-ext-badge")) return false;
-    if (el.disabled || el.readOnly) return false;
-
-    const tag = el.tagName;
-    if (tag === "TEXTAREA") return true;
-    if (tag === "INPUT") {
-      const type = (el.getAttribute("type") || "text").toLowerCase();
-      return ["text", "search", "email", "url", ""].includes(type);
+  function getTargetFromEvent(e) {
+    if (e && typeof e.composedPath === "function") {
+      const path = e.composedPath();
+      if (path && path.length > 0 && path[0] && path[0].nodeType === 1) {
+        return path[0];
+      }
     }
-    if (el.isContentEditable) {
-      const editableHost = el.closest('[contenteditable="true"], [contenteditable=""], [role="textbox"]');
-      return Boolean(editableHost);
-    }
-    return false;
-  }
-
-  function resolveEditableHost(el) {
-    if (!el || el.nodeType !== Node.ELEMENT_NODE) return null;
-    if (el.tagName === "TEXTAREA" || el.tagName === "INPUT") return el;
-    return el.closest('[contenteditable="true"], [contenteditable=""], [role="textbox"]') || el;
+    return e && e.target && e.target.nodeType === 1 ? e.target : null;
   }
 
   function getElementText(el) {
@@ -423,10 +628,17 @@
   document.addEventListener(
     "focusin",
     (e) => {
-      const host = resolveEditableHost(e.target);
+      const targetEl = getTargetFromEvent(e);
+      if (targetEl && targetEl.closest && targetEl.closest(".nexus-ext-popover, .nexus-ext-badge")) {
+        return;
+      }
+      const host = resolveEditableHost(targetEl);
       if (isEditableField(host)) {
         activeTarget = host;
         evaluateTarget(host);
+      } else {
+        activeTarget = null;
+        hideAllUi();
       }
     },
     true
@@ -435,7 +647,8 @@
   document.addEventListener(
     "input",
     (e) => {
-      const host = resolveEditableHost(e.target);
+      const targetEl = getTargetFromEvent(e);
+      const host = resolveEditableHost(targetEl);
       if (isEditableField(host)) {
         activeTarget = host;
         clearTimeout(analyzeTimer);
@@ -452,7 +665,7 @@
       if (!settings.enabled || !activeTarget) return;
       if (e.key !== "Enter") return;
 
-      const host = resolveEditableHost(e.target) || activeTarget;
+      const host = resolveEditableHost(getTargetFromEvent(e)) || activeTarget;
       if (!isEditableField(host)) return;
 
       const isSingleLineInput = host.tagName === "INPUT";
@@ -475,16 +688,17 @@
     "click",
     (e) => {
       if (!settings.enabled) return;
-      const targetEl = e.target && e.target.nodeType === Node.ELEMENT_NODE ? e.target : null;
+      const targetEl = getTargetFromEvent(e);
       if (!targetEl) return;
       if (targetEl.closest(".nexus-ext-popover, .nexus-ext-badge")) return;
 
       const btn = targetEl.closest('button, input[type="submit"], [role="button"]');
       if (btn && looksLikeSendButton(btn)) {
         const form = btn.closest("form");
-        const composer =
-          (form && form.querySelector('textarea, input[type="text"], [contenteditable="true"]')) ||
-          activeTarget;
+        const candidateList = form
+          ? Array.from(form.querySelectorAll('textarea, input[type="text"], [contenteditable="true"], [role="textbox"]'))
+          : [];
+        const composer = candidateList.find((el) => isEditableField(el)) || activeTarget;
         if (composer && isEditableField(composer)) {
           const live = Guardrails.analyzeText(getElementText(composer), { strictness: settings.strictness });
           if (live.shouldBlock) {
@@ -496,7 +710,7 @@
         }
       }
 
-      if (popoverOpen && activeTarget && !targetEl.closest('[contenteditable="true"], textarea, input')) {
+      if (popoverOpen && activeTarget && !targetEl.closest('[contenteditable="true"], [role="textbox"], textarea, input')) {
         popoverOpen = false;
         positionUi();
       }
@@ -504,15 +718,16 @@
     true
   );
 
-  // Block standard HTML form submit
+  // Block standard HTML form submit only for allowed comment/chat composers
   document.addEventListener(
     "submit",
     (e) => {
       if (!settings.enabled) return;
       const form = e.target;
       if (!form || !form.querySelectorAll) return;
-      const fields = form.querySelectorAll('textarea, input[type="text"], input[type="search"], [contenteditable="true"]');
+      const fields = form.querySelectorAll('textarea, input[type="text"], [contenteditable="true"], [role="textbox"]');
       for (const field of fields) {
+        if (!isEditableField(field)) continue;
         const live = Guardrails.analyzeText(getElementText(field), { strictness: settings.strictness });
         if (live.shouldBlock) {
           activeTarget = field;
