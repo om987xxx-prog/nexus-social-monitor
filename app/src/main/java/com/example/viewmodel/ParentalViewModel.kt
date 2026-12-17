@@ -138,6 +138,7 @@ class ParentalViewModel(
                         _uiState.update {
                             it.copy(bootstrapState = AccountBootstrapState.NeedsFaceScan)
                         }
+                        viewModelScope.launch { visionAi.warmUpSession() }
                     } else {
                         val role = UserRole.fromWire(profile.role)
                         when (role) {
@@ -159,6 +160,7 @@ class ParentalViewModel(
                                 _uiState.update {
                                     it.copy(bootstrapState = AccountBootstrapState.NeedsFaceScan)
                                 }
+                                viewModelScope.launch { visionAi.warmUpSession() }
                             }
                         }
                     }
@@ -430,6 +432,9 @@ class ParentalViewModel(
                 showRevealIdScanner = true,
                 revealScanError = null
             )
+        }
+        viewModelScope.launch {
+            visionAi.warmUpSession()
         }
     }
 

@@ -115,6 +115,7 @@ fun FaceScannerView(
     val captureExecutor = remember { Executors.newSingleThreadExecutor() }
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var previewViewRef by remember { mutableStateOf<PreviewView?>(null) }
+    var localCapturing by remember { mutableStateOf(false) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -172,6 +173,8 @@ fun FaceScannerView(
         )
         Spacer(Modifier.height(16.dp))
 
+        val effectiveBusy = isBusy || localCapturing
+
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.76f)
@@ -197,11 +200,11 @@ fun FaceScannerView(
                         .fillMaxSize(0.72f)
                         .border(
                             width = 2.5.dp,
-                            color = if (isBusy) SparkNavBarBg else Color.White.copy(alpha = 0.85f),
+                            color = if (effectiveBusy) SparkNavBarBg else Color.White.copy(alpha = 0.85f),
                             shape = CircleShape
                         )
                 )
-                if (isBusy) {
+                if (effectiveBusy) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -212,7 +215,7 @@ fun FaceScannerView(
                             CircularProgressIndicator(color = Color.White)
                             Spacer(Modifier.height(10.dp))
                             Text(
-                                text = "Verifying age...",
+                                text = if (isBusy) "Verifying age..." else "Capturing frame...",
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelLarge
                             )
@@ -273,11 +276,42 @@ fun FaceScannerView(
 
         Button(
             onClick = {
+                if (effectiveBusy) return@Button
+                cameraError = null
+                val mainExecutor = ContextCompat.getMainExecutor(context)
+
+                // Fast path (~10ms): grab already-rotated frame directly from TextureView PreviewView
+                val liveFrame = previewViewRef?.bitmap
+                if (liveFrame != null) {
+                    localCapturing = true
+                    captureExecutor.execute {
+                        try {
+                            val compact = downscaleFaceBitmap(liveFrame, maxSide = 384)
+                            if (compact !== liveFrame && !liveFrame.isRecycled) {
+                                liveFrame.recycle()
+                            }
+                            mainExecutor.execute {
+                                localCapturing = false
+                                onBitmapCaptured(compact)
+                            }
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Fast frame capture failed", e)
+                            mainExecutor.execute {
+                                localCapturing = false
+                                cameraError = "Could not read camera frame. Try again."
+                            }
+                        }
+                    }
+                    return@Button
+                }
+
+                // Fallback path: ImageCapture still frame if preview bitmap isn't ready yet
                 val cap = imageCapture
                 if (cap == null) {
                     cameraError = "Camera is warming up. Please try again in a moment."
                     return@Button
                 }
+                localCapturing = true
                 cap.takePicture(
                     captureExecutor,
                     object : ImageCapture.OnImageCapturedCallback() {
@@ -289,16 +323,24 @@ fun FaceScannerView(
                                     val matrix = Matrix().apply { postRotate(rotation.toFloat()) }
                                     Bitmap.createBitmap(
                                         rawBitmap, 0, 0, rawBitmap.width, rawBitmap.height, matrix, true
-                                    )
+                                    ).also {
+                                        if (!rawBitmap.isRecycled) rawBitmap.recycle()
+                                    }
                                 } else {
                                     rawBitmap
                                 }
-                                ContextCompat.getMainExecutor(context).execute {
-                                    onBitmapCaptured(rotated)
+                                val compact = downscaleFaceBitmap(rotated, maxSide = 384)
+                                if (compact !== rotated && !rotated.isRecycled) {
+                                    rotated.recycle()
+                                }
+                                mainExecutor.execute {
+                                    localCapturing = false
+                                    onBitmapCaptured(compact)
                                 }
                             } catch (e: Exception) {
                                 Log.e(TAG, "Failed converting camera frame", e)
-                                ContextCompat.getMainExecutor(context).execute {
+                                mainExecutor.execute {
+                                    localCapturing = false
                                     cameraError = "Could not read camera frame. Try again."
                                 }
                             } finally {
@@ -308,14 +350,15 @@ fun FaceScannerView(
 
                         override fun onError(exception: ImageCaptureException) {
                             Log.e(TAG, "Capture error", exception)
-                            ContextCompat.getMainExecutor(context).execute {
+                            mainExecutor.execute {
+                                localCapturing = false
                                 cameraError = "Camera capture failed. Please retry."
                             }
                         }
                     }
                 )
             },
-            enabled = hasCameraPermission && !isBusy,
+            enabled = hasCameraPermission && !effectiveBusy,
             colors = ButtonDefaults.buttonColors(containerColor = SparkTealPrimary),
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier
@@ -323,14 +366,14 @@ fun FaceScannerView(
                 .height(52.dp)
                 .testTag("capture_face_scan_button")
         ) {
-            if (isBusy) {
+            if (effectiveBusy) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     color = Color.White,
                     strokeWidth = 2.dp
                 )
                 Spacer(Modifier.width(10.dp))
-                Text("Scanning Face...")
+                Text(if (isBusy) "Scanning Face..." else "Capturing...")
             } else {
                 Icon(Icons.Rounded.CameraAlt, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
@@ -369,4 +412,14 @@ fun FaceScannerView(
             }
         }
     }
+}
+
+private fun downscaleFaceBitmap(source: Bitmap, maxSide: Int): Bitmap {
+    val width = source.width
+    val height = source.height
+    if (width <= maxSide && height <= maxSide) return source
+    val scale = maxSide.toFloat() / maxOf(width, height).toFloat()
+    val newW = (width * scale).toInt().coerceAtLeast(1)
+    val newH = (height * scale).toInt().coerceAtLeast(1)
+    return Bitmap.createScaledBitmap(source, newW, newH, true)
 }

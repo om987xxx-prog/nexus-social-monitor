@@ -24,6 +24,8 @@ import com.squareup.moshi.Types
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.tasks.await
@@ -100,25 +102,28 @@ class NexusVisionAndReportAi {
     private fun createModel(
         modelName: String,
         level: ThinkingLevel,
-        schema: Schema
+        schema: Schema,
+        maxTokens: Int = 4096
     ): GenerativeModel = Firebase.ai.generativeModel(
         modelName = modelName,
         generationConfig = generationConfig {
             responseMimeType = "application/json"
             responseSchema = schema
-            maxOutputTokens = 4096
+            maxOutputTokens = maxTokens
             thinkingConfig = thinkingConfig {
                 thinkingLevel = level
             }
         }
     )
 
+    // Face scan is a latency-sensitive visual classification flow: run Flash-Lite MINIMAL first (~<1s)
+    // and fall back to Gemini 4 Hydrogen LOW on transient errors/timeouts.
     private val primaryFaceModel by lazy {
-        createModel("gemini-4-hydrogen", ThinkingLevel.LOW, faceScanSchema)
+        createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, faceScanSchema, maxTokens = 2048)
     }
 
     private val fallbackFaceModel by lazy {
-        createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, faceScanSchema)
+        createModel("gemini-4-hydrogen", ThinkingLevel.LOW, faceScanSchema, maxTokens = 2048)
     }
 
     private val primaryReportModel by lazy {
@@ -129,24 +134,38 @@ class NexusVisionAndReportAi {
         createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, reportSchema)
     }
 
+    /**
+     * Pre-warms App Check + Firebase Auth tokens and initializes model handles in the background
+     * while the user is framing their face, removing 400-1200ms from the tap-to-result path.
+     */
+    suspend fun warmUpSession() = withContext(Dispatchers.IO) {
+        try {
+            primaryFaceModel
+            ensureFirebaseTokensReady()
+        } catch (_: CancellationException) {
+            throw CancellationException("Warmup cancelled")
+        } catch (e: Exception) {
+            Log.d(TAG, "Non-fatal token warmup note: ${e.message}")
+        }
+    }
+
     suspend fun analyzeFaceForAge(bitmap: Bitmap): Result<FaceScanResult> = withContext(Dispatchers.IO) {
-        val scaled = scaleBitmapIfNeeded(bitmap, maxSide = 768)
+        val scaled = scaleBitmapIfNeeded(bitmap, maxSide = 384)
         val prompt = content {
             image(scaled)
             text(
-                """
-                Carefully inspect this front-camera photo for age verification onboarding in NEXUS.
-                1. Determine whether a real human face is clearly visible. Do NOT accept blank walls, ceilings, objects, or covered faces.
-                2. If a human face is visible, estimate the person's apparent age in years honestly and objectively.
-                3. Classify ageGroup as UNDER_16 when estimatedAge < 16, or SIXTEEN_OR_OVER when estimatedAge >= 16.
-                Return ONLY valid JSON matching the schema.
-                """.trimIndent()
+                "Age check: is a real human face clearly visible (not blank/covered/object)? If yes, estimate apparent age in years and classify UNDER_16 (<16) or SIXTEEN_OR_OVER (>=16). JSON only."
             )
         }
 
         try {
             ensureFirebaseTokensReady()
-            val jsonText = runWithFallback(primaryFaceModel, fallbackFaceModel) { model ->
+            val jsonText = runWithFallback(
+                primary = primaryFaceModel,
+                fallback = fallbackFaceModel,
+                primaryTimeoutMs = 12_000L,
+                fallbackTimeoutMs = 20_000L
+            ) { model ->
                 val buffer = StringBuilder()
                 model.generateContentStream(prompt).collect { chunk ->
                     buffer.append(chunk.text.orEmpty())
@@ -162,7 +181,6 @@ class NexusVisionAndReportAi {
 
             val faceDetected = parsed["faceDetected"] as? Boolean ?: false
             val estimatedAge = (parsed["estimatedAge"] as? Number)?.toInt()?.coerceIn(0, 120) ?: 0
-            val ageGroupRaw = (parsed["ageGroup"] as? String)?.trim().orEmpty()
             val summary = (parsed["summary"] as? String)?.trim().orEmpty()
                 .ifBlank { if (faceDetected) "Face verified cleanly." else "No clear face detected." }
 
@@ -301,42 +319,51 @@ class NexusVisionAndReportAi {
      * reCAPTCHA / DebugAppCheck provider exception is surfaced directly instead of being masked
      * by a dummy error token into "Firebase App Check token is invalid".
      */
-    private suspend fun ensureFirebaseTokensReady() {
+    private suspend fun ensureFirebaseTokensReady() = coroutineScope {
         val initErr = AppCheckDiagnostics.initError
         if (!initErr.isNullOrBlank()) {
             throw IllegalStateException(
                 "App Check setup failed (${AppCheckDiagnostics.activeProvider}): $initErr"
             )
         }
-        try {
-            val token = FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
-            if (token.token.isBlank()) {
-                throw IllegalStateException("App Check returned an empty token (${AppCheckDiagnostics.activeProvider}).")
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "App Check token retrieval failed [${AppCheckDiagnostics.activeProvider}]", e)
-            throw IllegalStateException(
-                "App Check [${AppCheckDiagnostics.activeProvider}] failed: ${e.localizedMessage ?: e.javaClass.simpleName}",
-                e
-            )
-        }
-
-        val currentUser = Firebase.auth.currentUser
-        if (currentUser != null) {
+        val appCheckDeferred = async {
             try {
-                currentUser.getIdToken(false).await()
+                val token = FirebaseAppCheck.getInstance().getAppCheckToken(false).await()
+                if (token.token.isBlank()) {
+                    throw IllegalStateException("App Check returned an empty token (${AppCheckDiagnostics.activeProvider}).")
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Firebase Auth ID token refresh failed", e)
+                Log.e(TAG, "App Check token retrieval failed [${AppCheckDiagnostics.activeProvider}]", e)
                 throw IllegalStateException(
-                    "Google/Firebase sign-in token expired (${e.localizedMessage ?: e.javaClass.simpleName}). Tap 'Switch account' and sign in again.",
+                    "App Check [${AppCheckDiagnostics.activeProvider}] failed: ${e.localizedMessage ?: e.javaClass.simpleName}",
                     e
                 )
             }
         }
+
+        val currentUser = Firebase.auth.currentUser
+        val authDeferred = if (currentUser != null) {
+            async {
+                try {
+                    currentUser.getIdToken(false).await()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Firebase Auth ID token refresh failed", e)
+                    throw IllegalStateException(
+                        "Google/Firebase sign-in token expired (${e.localizedMessage ?: e.javaClass.simpleName}). Tap 'Switch account' and sign in again.",
+                        e
+                    )
+                }
+            }
+        } else {
+            null
+        }
+
+        appCheckDeferred.await()
+        authDeferred?.await()
     }
 
     private fun formatFirebaseError(e: Exception, fallback: String): String {
@@ -365,20 +392,22 @@ class NexusVisionAndReportAi {
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
+        primaryTimeoutMs: Long = PRIMARY_TIMEOUT_MS,
+        fallbackTimeoutMs: Long = FALLBACK_TIMEOUT_MS,
         block: suspend (GenerativeModel) -> T
     ): T {
         try {
-            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primary) }
+            return withTimeout(primaryTimeoutMs) { block(primary) }
         } catch (e: TimeoutCancellationException) {
             currentCoroutineContext().ensureActive()
-            Log.w(TAG, "Primary model timed out after ${PRIMARY_TIMEOUT_MS}ms; falling back", e)
+            Log.w(TAG, "Primary model timed out after ${primaryTimeoutMs}ms; falling back", e)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             if (!isTransientAiFailure(e)) throw e
             Log.w(TAG, "Primary model hit transient error; falling back", e)
         }
-        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
+        return withTimeout(fallbackTimeoutMs) { block(fallback) }
     }
 
     private fun scaleBitmapIfNeeded(source: Bitmap, maxSide: Int): Bitmap {

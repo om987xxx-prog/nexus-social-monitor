@@ -20,8 +20,8 @@ object ImageEncodingHelper {
     suspend fun encodeUriToDataUrl(
         context: Context,
         uri: Uri,
-        maxDimensionPx: Int = 1024,
-        jpegQuality: Int = 78
+        maxDimensionPx: Int = 896,
+        jpegQuality: Int = 72
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val resolver = context.contentResolver
