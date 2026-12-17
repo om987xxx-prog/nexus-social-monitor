@@ -20,10 +20,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.RewriteStyle
+import com.example.ai.rememberNexusVoiceSpeaker
 import com.example.ui.theme.SparkAquaCard
 import com.example.ui.theme.SparkDangerSoft
 import com.example.ui.theme.SparkDangerText
@@ -79,6 +82,7 @@ fun RewriteScreen(
 ) {
     val clipboardManager = LocalClipboardManager.current
     var copiedIndex by remember { mutableStateOf<Int?>(null) }
+    val (speakingId, speaker) = rememberNexusVoiceSpeaker()
 
     Column(
         modifier = modifier
@@ -293,22 +297,45 @@ fun RewriteScreen(
                                                     )
                                                 )
                                             }
-                                            IconButton(
-                                                onClick = {
-                                                    clipboardManager.setText(AnnotatedString(option.rewrittenText))
-                                                    copiedIndex = index
-                                                    onSelectOption(index)
-                                                },
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .testTag("rewrite_copy_$index")
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
-                                                    contentDescription = "Copy ${option.styleLabel} rewrite",
-                                                    tint = SparkTealPrimary,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                val optionUtteranceId = "rewrite_option_$index"
+                                                val isSpeaking = speakingId == optionUtteranceId
+                                                IconButton(
+                                                    onClick = {
+                                                        speaker.toggleSpeak(
+                                                            id = optionUtteranceId,
+                                                            text = option.rewrittenText,
+                                                            currentlySpeakingId = speakingId
+                                                        )
+                                                    },
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .testTag("rewrite_listen_$index")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                                        contentDescription = "Listen to ${option.styleLabel} rewrite",
+                                                        tint = SparkTealPrimary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        clipboardManager.setText(AnnotatedString(option.rewrittenText))
+                                                        copiedIndex = index
+                                                        onSelectOption(index)
+                                                    },
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .testTag("rewrite_copy_$index")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = if (isCopied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                                                        contentDescription = "Copy ${option.styleLabel} rewrite",
+                                                        tint = SparkTealPrimary,
+                                                        modifier = Modifier.size(20.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                         Text(

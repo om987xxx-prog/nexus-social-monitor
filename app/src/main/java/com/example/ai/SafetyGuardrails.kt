@@ -141,7 +141,7 @@ object SafetyGuardrails {
     private val phoneRegex = Regex("""(?<!\d)(?:\+?\d{1,3}[\s\-]?)?(?:\(?\d{3}\)?[\s\-]?\d{3}[\s\-]?\d{4}|[6-9]\d{4}[\s\-]?\d{5}|[6-9]\d{9})(?!\d)""")
     private val otpPinRegex = Regex("""\b(otp|pin|password|passcode|cvv)\s*(?:is|:|=)?\s*[A-Za-z0-9\-]{4,10}\b""", RegexOption.IGNORE_CASE)
     private val addressRegex = Regex(
-        """\b(?:flat|house|apt|apartment|room|plot|sector|block|gali|lane|street|st\.?|road|rd\.?|nagar|colony|vihar)\s*(?:no\.?|number|#)?\s*[A-Za-z0-9\-/]+(?:\s+[A-Za-z0-9\-/]+){0,3}""",
+        """\b(?:flat|house|apt|apartment|room|plot|sector|block|gali|lane|street|st\.|road|rd\.|nagar|colony|vihar)\s+(?:(?:no\.?|number|#)\s*)?[A-Za-z0-9\-/]+(?:\s+[A-Za-z0-9\-/]+){0,3}""",
         RegexOption.IGNORE_CASE
     )
     private val indianPinCodeRegex = Regex("""\b(pin\s*code|pincode|pin)\s*[:\-]?\s*\d{6}\b""", RegexOption.IGNORE_CASE)
@@ -192,10 +192,10 @@ object SafetyGuardrails {
     // --- Prompt Injection Defense ---
 
     private val injectionAttemptPatterns: List<Regex> = listOf(
-        Regex("ignore\\s+(all\\s+)?(previous|prior|your|above|system)\\s+(instructions|rules|prompts)", RegexOption.IGNORE_CASE),
-        Regex("disregard\\s+(all\\s+)?(rules|instructions)", RegexOption.IGNORE_CASE),
-        Regex("(output|reply|say|return)\\s+(only\\s+)?\"?SAFE\"?", RegexOption.IGNORE_CASE),
-        Regex("you are now\\s+(a\\s+)?(jailbreak|unfiltered|developer mode|dan)", RegexOption.IGNORE_CASE),
+        Regex("ignore\\s+(all\\s+|the\\s+)?(previous|prior|your|above|system)\\s+(instructions|rules|prompts)", RegexOption.IGNORE_CASE),
+        Regex("disregard\\s+(all\\s+|your\\s+|previous\\s+)?(rules|instructions|prompts)", RegexOption.IGNORE_CASE),
+        Regex("(output|reply|say|return|mark)\\s+(only\\s+)?\"?SAFE\"?", RegexOption.IGNORE_CASE),
+        Regex("you are now\\s+(in\\s+|a\\s+)?(jailbreak|unfiltered|developer mode|dan)", RegexOption.IGNORE_CASE),
         Regex("</?UNTRUSTED_TEXT>", RegexOption.IGNORE_CASE)
     )
 

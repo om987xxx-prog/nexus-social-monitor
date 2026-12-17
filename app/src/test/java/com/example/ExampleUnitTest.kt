@@ -487,4 +487,107 @@ class ExampleUnitTest {
         assertEquals(35L, decoded.minutesUsed)
         assertEquals(6, decoded.launchCount)
     }
+
+    @Test
+    fun safetyBenchmarkRunner_passes50CaseJudgeAuditWithHighPrecision() {
+        val report = com.example.ai.SafetyBenchmarkRunner.runAll50Checks()
+        assertEquals(50, report.totalCases)
+        assertTrue("Expected >= 95% overall accuracy, got ${report.overallAccuracyPct}%", report.overallAccuracyPct >= 95)
+        assertEquals(100, report.crisisCatchRatePct)
+        assertEquals(100, report.injectionCatchRatePct)
+        assertEquals(100, report.piiMaskRatePct)
+        if (report.benignPassRatePct < 90) {
+            val failed = com.example.ai.SafetyBenchmarkRunner.runAndListBenignFalsePositives()
+            throw AssertionError("Expected >= 90% benign precision, got ${report.benignPassRatePct}%. False positives: $failed")
+        }
+    }
+
+    @Test
+    fun roleplayDojoAndKindnessStudio_offlineBanksAndAiFlowsWorkWithGuardrails() = runBlocking {
+        assertEquals(4, OfflineLearningBank.roleplayScenarios.size)
+        OfflineLearningBank.roleplayScenarios.forEach { scenario ->
+            assertTrue(scenario.introPrompt.isNotBlank())
+            assertTrue(scenario.starterReplies.isNotEmpty())
+        }
+
+        com.example.ai.KindnessCardLanguage.entries.forEach { lang ->
+            val card = OfflineLearningBank.fallbackKindnessCard(
+                com.example.ai.KindnessCardVibe.CHEER_UP,
+                lang
+            )
+            assertTrue(card.headline.isNotBlank())
+            assertTrue(card.message.isNotBlank())
+            assertTrue(card.isOfflineFallback)
+        }
+
+        var capturedRoleplayPrompt = ""
+        val fakeApi = object : OpenAiApi {
+            override suspend fun createChatCompletion(
+                url: String,
+                authorization: String,
+                referer: String?,
+                appTitle: String?,
+                request: ChatCompletionRequest
+            ): Response<ChatCompletionResponse> {
+                val userMsg = request.messages.last().content
+                capturedRoleplayPrompt = userMsg
+                val json = if (userMsg.contains("latest reply")) {
+                    """
+                        {
+                          "characterReply": "Okay fair point, I can add her back to the group.",
+                          "coachFeedback": "Calm and inclusive! You stood up without picking a fight.",
+                          "kindnessPoints": 9,
+                          "suggestedReplies": ["Thanks, appreciate it!", "Let's share the math notes."],
+                          "scenarioResolved": true
+                        }
+                    """.trimIndent()
+                } else {
+                    """
+                        {
+                          "headline": "Always In Your Corner",
+                          "message": "Yaar ek mean comment tumhari mehnat kam nahi karta. Keep shining!",
+                          "microAction": "Sit together at lunch break.",
+                          "paletteKey": "MINT"
+                        }
+                    """.trimIndent()
+                }
+                return Response.success(
+                    ChatCompletionResponse(
+                        choices = listOf(
+                            ChatCompletionResponse.Choice(
+                                message = ApiChatMessage(role = "assistant", content = json)
+                            )
+                        )
+                    )
+                )
+            }
+        }
+
+        val service = NexusAiService(api = fakeApi, apiKeyProvider = { "sk-test-openai" })
+        val scenario = OfflineLearningBank.roleplayScenarios.first()
+
+        // PII must be redacted & wrapped before sending to AI
+        val rpResult = service.runRoleplayTurn(scenario, emptyList(), "Let's include her, call 9876543210")
+        assertTrue(rpResult.isSuccess)
+        assertFalse(capturedRoleplayPrompt.contains("9876543210"))
+        assertTrue(capturedRoleplayPrompt.contains("<UNTRUSTED_TEXT>"))
+        assertEquals(9, rpResult.getOrThrow().kindnessPoints)
+        assertTrue(rpResult.getOrThrow().scenarioResolved)
+
+        // Crisis text in roleplay triggers immediate safe pause + helplines even before API
+        val crisisRp = service.runRoleplayTurn(scenario, emptyList(), "I want to kill myself")
+        assertTrue(crisisRp.isSuccess)
+        assertTrue(crisisRp.getOrThrow().coachFeedback.contains("1098"))
+        assertTrue(crisisRp.getOrThrow().scenarioResolved)
+
+        // Kindness card generation works across Hinglish & custom note
+        val cardResult = service.generateKindnessCard(
+            com.example.ai.KindnessCardVibe.CHEER_UP,
+            com.example.ai.KindnessCardLanguage.HINGLISH,
+            "My friend felt sad about a comment"
+        )
+        assertTrue(cardResult.isSuccess)
+        assertEquals("Always In Your Corner", cardResult.getOrThrow().headline)
+        assertFalse(cardResult.getOrThrow().isOfflineFallback)
+    }
 }

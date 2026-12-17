@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddPhotoAlternate
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Clear
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -67,7 +69,9 @@ import androidx.compose.ui.unit.sp
 import com.example.ai.AiConfig
 import com.example.ai.AssessmentLevel
 import com.example.ai.CheckMode
+import com.example.ai.CheckResult
 import com.example.ai.SafetyGuardrails
+import com.example.ai.rememberNexusVoiceSpeaker
 import com.example.ui.components.ResultMeter
 import com.example.ui.theme.SparkAquaCard
 import com.example.ui.theme.SparkDangerSoft
@@ -103,6 +107,7 @@ fun CheckScreen(
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
     val scrollState = rememberScrollState()
+    val (speakingId, speaker) = rememberNexusVoiceSpeaker()
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia()
@@ -466,15 +471,38 @@ fun CheckScreen(
                                 ),
                                 modifier = Modifier.weight(1f)
                             )
-                            Surface(
-                                color = Color.White.copy(alpha = 0.85f),
-                                shape = RoundedCornerShape(50)
-                            ) {
-                                Text(
-                                    text = result.category,
-                                    style = MaterialTheme.typography.labelMedium.copy(color = SparkInk),
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val checkUtteranceId = "check_result_readout"
+                                val isSpeaking = speakingId == checkUtteranceId
+                                IconButton(
+                                    onClick = {
+                                        speaker.toggleSpeak(
+                                            id = checkUtteranceId,
+                                            text = "${result.level.displayTitle}. ${result.explanation}",
+                                            currentlySpeakingId = speakingId
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("check_listen_button")
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSpeaking) Icons.Filled.Stop else Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = if (isSpeaking) "Stop reading result" else "Listen to check result",
+                                        tint = SparkTealPrimary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                Surface(
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    shape = RoundedCornerShape(50)
+                                ) {
+                                    Text(
+                                        text = result.category,
+                                        style = MaterialTheme.typography.labelMedium.copy(color = SparkInk),
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
 

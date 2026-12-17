@@ -10,11 +10,16 @@ import com.example.ai.ChatMessage
 import com.example.ai.CheckMode
 import com.example.ai.CheckResult
 import com.example.ai.ImageEncodingHelper
+import com.example.ai.KindnessCard
+import com.example.ai.KindnessCardLanguage
+import com.example.ai.KindnessCardVibe
 import com.example.ai.LearnAiExplanation
 import com.example.ai.NexusAiService
 import com.example.ai.QuizQuestion
 import com.example.ai.RewriteResult
 import com.example.ai.RewriteStyle
+import com.example.ai.RoleplayMessage
+import com.example.ai.RoleplayScenario
 import com.example.ai.SafetyGuardrails
 import com.example.data.AppPreferences
 import com.example.data.ChooseYourPathStory
@@ -41,12 +46,14 @@ enum class SupportPanel {
     HOME,
     CHAT,
     BREATHING,
-    TRUSTED_ADULT
+    TRUSTED_ADULT,
+    KINDNESS_CARD
 }
 
 enum class LearnSection(val label: String) {
-    QUIZ("Quiz & Topics"),
-    STORIES("Interactive Stories")
+    QUIZ("Quiz"),
+    STORIES("Stories"),
+    ROLEPLAY("AI Dojo")
 }
 
 sealed interface CheckUiState {
@@ -119,7 +126,32 @@ data class NexusUiState(
     val selectedStory: ChooseYourPathStory = OfflineLearningBank.stories.first(),
     val currentStoryNodeId: String = OfflineLearningBank.stories.first().startNodeId,
     val lastStoryFeedback: String? = null,
-    val storyPoints: Int = 0
+    val storyPoints: Int = 0,
+
+    // AI Upstander Roleplay Dojo state
+    val selectedRoleplayScenario: RoleplayScenario = OfflineLearningBank.roleplayScenarios.first(),
+    val roleplayMessages: List<RoleplayMessage> = listOf(
+        RoleplayMessage(
+            id = "rp_intro_${OfflineLearningBank.roleplayScenarios.first().id}",
+            isUser = false,
+            senderName = OfflineLearningBank.roleplayScenarios.first().characterName,
+            text = OfflineLearningBank.roleplayScenarios.first().introPrompt
+        )
+    ),
+    val roleplayInput: String = "",
+    val roleplaySuggestedReplies: List<String> = OfflineLearningBank.roleplayScenarios.first().starterReplies,
+    val roleplayXp: Int = 0,
+    val roleplayResolved: Boolean = false,
+    val roleplayLoading: Boolean = false,
+    val roleplayError: String? = null,
+
+    // AI Kindness Card Studio state
+    val kindnessVibe: KindnessCardVibe = KindnessCardVibe.CHEER_UP,
+    val kindnessLanguage: KindnessCardLanguage = KindnessCardLanguage.ENGLISH,
+    val kindnessNoteInput: String = "",
+    val generatedKindnessCard: KindnessCard? = null,
+    val kindnessCardLoading: Boolean = false,
+    val kindnessCardError: String? = null
 )
 
 class NexusViewModel(application: Application) : AndroidViewModel(application) {
@@ -211,6 +243,7 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             preferences.clearAllLocalData()
             val firstStory = OfflineLearningBank.stories.first()
+            val firstScenario = OfflineLearningBank.roleplayScenarios.first()
             _uiState.update {
                 it.copy(
                     aiConsentGranted = false,
@@ -247,7 +280,28 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                     selectedStory = firstStory,
                     currentStoryNodeId = firstStory.startNodeId,
                     lastStoryFeedback = null,
-                    storyPoints = 0
+                    storyPoints = 0,
+                    selectedRoleplayScenario = firstScenario,
+                    roleplayMessages = listOf(
+                        RoleplayMessage(
+                            id = "rp_intro_${firstScenario.id}",
+                            isUser = false,
+                            senderName = firstScenario.characterName,
+                            text = firstScenario.introPrompt
+                        )
+                    ),
+                    roleplayInput = "",
+                    roleplaySuggestedReplies = firstScenario.starterReplies,
+                    roleplayXp = 0,
+                    roleplayResolved = false,
+                    roleplayLoading = false,
+                    roleplayError = null,
+                    kindnessVibe = KindnessCardVibe.CHEER_UP,
+                    kindnessLanguage = KindnessCardLanguage.ENGLISH,
+                    kindnessNoteInput = "",
+                    generatedKindnessCard = null,
+                    kindnessCardLoading = false,
+                    kindnessCardError = null
                 )
             }
         }
@@ -895,6 +949,203 @@ class NexusViewModel(application: Application) : AndroidViewModel(application) {
                                 it.copy(
                                     learnAiLoading = false,
                                     learnAiError = err.message ?: "Couldn't create a new question right now."
+                                )
+                            }
+                        }
+                }
+            }
+        )
+    }
+
+    // --- AI Upstander Roleplay Dojo ---
+
+    fun selectRoleplayScenario(scenario: RoleplayScenario) {
+        _uiState.update {
+            it.copy(
+                selectedRoleplayScenario = scenario,
+                roleplayMessages = listOf(
+                    RoleplayMessage(
+                        id = "rp_intro_${scenario.id}_${UUID.randomUUID().toString().take(6)}",
+                        isUser = false,
+                        senderName = scenario.characterName,
+                        text = scenario.introPrompt
+                    )
+                ),
+                roleplayInput = "",
+                roleplaySuggestedReplies = scenario.starterReplies,
+                roleplayResolved = false,
+                roleplayLoading = false,
+                roleplayError = null
+            )
+        }
+    }
+
+    fun updateRoleplayInput(text: String) {
+        _uiState.update {
+            it.copy(
+                roleplayInput = text.take(AiConfig.MAX_MESSAGE_LENGTH),
+                roleplayError = null
+            )
+        }
+    }
+
+    fun resetRoleplayScenario() {
+        selectRoleplayScenario(_uiState.value.selectedRoleplayScenario)
+    }
+
+    fun sendRoleplayReply(overrideReply: String? = null) {
+        val state = _uiState.value
+        val replyText = (overrideReply ?: state.roleplayInput).trim()
+        if (replyText.isEmpty() || state.roleplayLoading) return
+
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(replyText)
+        if (localCrisis.shouldShowHelpBanner) {
+            val userMsg = RoleplayMessage(
+                id = UUID.randomUUID().toString(),
+                isUser = true,
+                senderName = "You",
+                text = replyText
+            )
+            val botMsg = RoleplayMessage(
+                id = UUID.randomUUID().toString(),
+                isUser = false,
+                senderName = state.selectedRoleplayScenario.characterName,
+                text = "Let's pause this practice chat right here.",
+                coachFeedback = localCrisis.guidance,
+                kindnessPointsAwarded = 0
+            )
+            _uiState.update {
+                it.copy(
+                    roleplayMessages = it.roleplayMessages + userMsg + botMsg,
+                    roleplayInput = if (overrideReply == null) "" else it.roleplayInput,
+                    roleplayResolved = true,
+                    roleplayError = null
+                )
+            }
+            return
+        }
+
+        requireConsentAndOnline(
+            onOffline = {
+                val msg = if (!networkMonitor.isOnline()) {
+                    "You're offline right now, so live AI roleplay is paused. Try the offline Choose-Your-Path Stories right next to AI Dojo!"
+                } else {
+                    SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true)
+                }
+                _uiState.update { it.copy(roleplayError = msg) }
+            },
+            action = {
+                val currentScenario = _uiState.value.selectedRoleplayScenario
+                val priorHistory = _uiState.value.roleplayMessages
+                val userMsg = RoleplayMessage(
+                    id = UUID.randomUUID().toString(),
+                    isUser = true,
+                    senderName = "You",
+                    text = replyText
+                )
+                _uiState.update {
+                    it.copy(
+                        roleplayMessages = it.roleplayMessages + userMsg,
+                        roleplayInput = if (overrideReply == null) "" else it.roleplayInput,
+                        roleplayLoading = true,
+                        roleplayError = null
+                    )
+                }
+                viewModelScope.launch {
+                    aiService.runRoleplayTurn(currentScenario, priorHistory, replyText)
+                        .onSuccess { turn ->
+                            val botMsg = RoleplayMessage(
+                                id = UUID.randomUUID().toString(),
+                                isUser = false,
+                                senderName = currentScenario.characterName,
+                                text = turn.characterReply,
+                                coachFeedback = turn.coachFeedback,
+                                kindnessPointsAwarded = turn.kindnessPoints
+                            )
+                            _uiState.update {
+                                it.copy(
+                                    roleplayMessages = it.roleplayMessages + botMsg,
+                                    roleplaySuggestedReplies = turn.suggestedReplies,
+                                    roleplayXp = it.roleplayXp + turn.kindnessPoints,
+                                    roleplayResolved = it.roleplayResolved || turn.scenarioResolved,
+                                    roleplayLoading = false
+                                )
+                            }
+                        }
+                        .onFailure { err ->
+                            _uiState.update {
+                                it.copy(
+                                    roleplayLoading = false,
+                                    roleplayError = err.message ?: "Couldn't reach AI Dojo right now. Please try again."
+                                )
+                            }
+                        }
+                }
+            }
+        )
+    }
+
+    // --- AI Kindness Card Studio ---
+
+    fun selectKindnessVibe(vibe: KindnessCardVibe) {
+        _uiState.update { it.copy(kindnessVibe = vibe, kindnessCardError = null) }
+    }
+
+    fun selectKindnessLanguage(language: KindnessCardLanguage) {
+        _uiState.update { it.copy(kindnessLanguage = language, kindnessCardError = null) }
+    }
+
+    fun updateKindnessNote(text: String) {
+        _uiState.update {
+            it.copy(
+                kindnessNoteInput = text.take(240),
+                kindnessCardError = null
+            )
+        }
+    }
+
+    fun generateKindnessCard() {
+        val state = _uiState.value
+        val vibe = state.kindnessVibe
+        val language = state.kindnessLanguage
+        val note = state.kindnessNoteInput.trim()
+
+        requireConsentAndOnline(
+            onOffline = {
+                val fallback = OfflineLearningBank.fallbackKindnessCard(vibe, language)
+                val info = if (!networkMonitor.isOnline()) {
+                    "You're offline right now, so NEXUS created a built-in kindness template card you can listen to, copy, or share!"
+                } else {
+                    SafetyGuardrails.sanitizeAiError(httpCode = 0, isMissingKey = true)
+                }
+                _uiState.update {
+                    it.copy(
+                        generatedKindnessCard = fallback,
+                        kindnessCardLoading = false,
+                        kindnessCardError = info
+                    )
+                }
+            },
+            action = {
+                viewModelScope.launch {
+                    _uiState.update { it.copy(kindnessCardLoading = true, kindnessCardError = null) }
+                    aiService.generateKindnessCard(vibe, language, note)
+                        .onSuccess { card ->
+                            _uiState.update {
+                                it.copy(
+                                    generatedKindnessCard = card,
+                                    kindnessCardLoading = false,
+                                    kindnessCardError = null
+                                )
+                            }
+                        }
+                        .onFailure { err ->
+                            val fallback = OfflineLearningBank.fallbackKindnessCard(vibe, language)
+                            _uiState.update {
+                                it.copy(
+                                    generatedKindnessCard = fallback,
+                                    kindnessCardLoading = false,
+                                    kindnessCardError = (err.message ?: "AI was busy") + " Showing a built-in card template meanwhile."
                                 )
                             }
                         }

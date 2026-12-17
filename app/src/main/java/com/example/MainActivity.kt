@@ -382,12 +382,22 @@ fun NexusApp(
                         chatLoading = state.chatLoading,
                         chatError = state.chatError,
                         showCrisisBanner = state.showCrisisBanner,
+                        kindnessVibe = state.kindnessVibe,
+                        kindnessLanguage = state.kindnessLanguage,
+                        kindnessNoteInput = state.kindnessNoteInput,
+                        generatedKindnessCard = state.generatedKindnessCard,
+                        kindnessCardLoading = state.kindnessCardLoading,
+                        kindnessCardError = state.kindnessCardError,
                         onSelectPanel = viewModel::setSupportPanel,
                         onCycleEncouragement = viewModel::cycleEncouragement,
                         onChatInputChange = viewModel::updateChatInput,
                         onSendChat = viewModel::sendChatMessage,
                         onRetryChat = viewModel::retryLastChatMessage,
-                        onNewConversation = viewModel::startNewSupportConversation
+                        onNewConversation = viewModel::startNewSupportConversation,
+                        onSelectKindnessVibe = viewModel::selectKindnessVibe,
+                        onSelectKindnessLanguage = viewModel::selectKindnessLanguage,
+                        onKindnessNoteChange = viewModel::updateKindnessNote,
+                        onGenerateKindnessCard = viewModel::generateKindnessCard
                     )
 
                     NexusTab.LEARN -> LearnScreen(
@@ -407,6 +417,14 @@ fun NexusApp(
                         currentStoryNodeId = state.currentStoryNodeId,
                         lastStoryFeedback = state.lastStoryFeedback,
                         storyPoints = state.storyPoints,
+                        selectedRoleplayScenario = state.selectedRoleplayScenario,
+                        roleplayMessages = state.roleplayMessages,
+                        roleplayInput = state.roleplayInput,
+                        roleplaySuggestedReplies = state.roleplaySuggestedReplies,
+                        roleplayXp = state.roleplayXp,
+                        roleplayResolved = state.roleplayResolved,
+                        roleplayLoading = state.roleplayLoading,
+                        roleplayError = state.roleplayError,
                         onSelectLearnSection = viewModel::setLearnSection,
                         onSelectTopic = viewModel::selectTopic,
                         onSelectAnswer = viewModel::selectQuizAnswer,
@@ -416,7 +434,11 @@ fun NexusApp(
                         onGenerateAiQuestion = viewModel::generateAiPracticeQuestion,
                         onSelectStory = viewModel::selectStory,
                         onChooseStoryOption = viewModel::chooseStoryOption,
-                        onRestartStory = viewModel::restartCurrentStory
+                        onRestartStory = viewModel::restartCurrentStory,
+                        onSelectRoleplayScenario = viewModel::selectRoleplayScenario,
+                        onRoleplayInputChange = viewModel::updateRoleplayInput,
+                        onSendRoleplayReply = viewModel::sendRoleplayReply,
+                        onResetRoleplay = viewModel::resetRoleplayScenario
                     )
                 }
             }

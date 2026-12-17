@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -46,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.LearnAiExplanation
 import com.example.ai.QuizQuestion
+import com.example.ai.RoleplayMessage
+import com.example.ai.RoleplayScenario
 import com.example.data.ChooseYourPathStory
 import com.example.data.LearningTopic
 import com.example.data.OfflineLearningBank
@@ -81,6 +84,14 @@ fun LearnScreen(
     currentStoryNodeId: String,
     lastStoryFeedback: String?,
     storyPoints: Int,
+    selectedRoleplayScenario: RoleplayScenario = OfflineLearningBank.roleplayScenarios.first(),
+    roleplayMessages: List<RoleplayMessage> = emptyList(),
+    roleplayInput: String = "",
+    roleplaySuggestedReplies: List<String> = emptyList(),
+    roleplayXp: Int = 0,
+    roleplayResolved: Boolean = false,
+    roleplayLoading: Boolean = false,
+    roleplayError: String? = null,
     onSelectLearnSection: (LearnSection) -> Unit,
     onSelectTopic: (LearningTopic) -> Unit,
     onSelectAnswer: (Int) -> Unit,
@@ -91,6 +102,10 @@ fun LearnScreen(
     onSelectStory: (ChooseYourPathStory) -> Unit,
     onChooseStoryOption: (StoryChoice) -> Unit,
     onRestartStory: () -> Unit,
+    onSelectRoleplayScenario: (RoleplayScenario) -> Unit = {},
+    onRoleplayInputChange: (String) -> Unit = {},
+    onSendRoleplayReply: (String?) -> Unit = {},
+    onResetRoleplay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val currentQuestion = questions.getOrNull(currentQuestionIndex)
@@ -102,19 +117,24 @@ fun LearnScreen(
             .padding(horizontal = 20.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Section toggle: Quiz & Topics vs Choose-Your-Path Interactive Stories
+        // Section toggle: Quiz, Stories, AI Upstander Dojo
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             LearnSection.entries.forEach { section ->
                 val active = section == learnSection
+                val iconVector = when (section) {
+                    LearnSection.QUIZ -> Icons.Filled.Quiz
+                    LearnSection.STORIES -> Icons.Filled.AutoStories
+                    LearnSection.ROLEPLAY -> Icons.Filled.Psychology
+                }
                 FilterChip(
                     selected = active,
                     onClick = { onSelectLearnSection(section) },
                     leadingIcon = {
                         Icon(
-                            imageVector = if (section == LearnSection.QUIZ) Icons.Filled.Quiz else Icons.Filled.AutoStories,
+                            imageVector = iconVector,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -122,6 +142,8 @@ fun LearnScreen(
                     label = {
                         Text(
                             text = section.label,
+                            maxLines = 1,
+                            fontSize = 13.sp,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         )
                     },
@@ -150,6 +172,24 @@ fun LearnScreen(
                 onSelectStory = onSelectStory,
                 onChooseOption = onChooseStoryOption,
                 onRestartStory = onRestartStory
+            )
+            return
+        }
+
+        if (learnSection == LearnSection.ROLEPLAY) {
+            RoleplayDojoSection(
+                selectedScenario = selectedRoleplayScenario,
+                messages = roleplayMessages,
+                input = roleplayInput,
+                suggestedReplies = roleplaySuggestedReplies,
+                totalXp = roleplayXp,
+                resolved = roleplayResolved,
+                isLoading = roleplayLoading,
+                error = roleplayError,
+                onSelectScenario = onSelectRoleplayScenario,
+                onInputChange = onRoleplayInputChange,
+                onSendReply = onSendRoleplayReply,
+                onResetScenario = onResetRoleplay
             )
             return
         }

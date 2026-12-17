@@ -117,3 +117,58 @@ data class QuizQuestion(
     val explanation: String,
     val isAiGenerated: Boolean = false
 )
+
+// --- AI Upstander Roleplay Dojo Models ---
+
+data class RoleplayScenario(
+    val id: String,
+    val title: String,
+    val settingBadge: String,
+    val introPrompt: String,
+    val characterName: String,
+    val starterReplies: List<String>
+)
+
+data class RoleplayMessage(
+    val id: String,
+    val isUser: Boolean,
+    val senderName: String,
+    val text: String,
+    val coachFeedback: String? = null,
+    val kindnessPointsAwarded: Int = 0
+)
+
+data class RoleplayTurnResponse(
+    val characterReply: String,
+    val coachFeedback: String,
+    val kindnessPoints: Int,
+    val suggestedReplies: List<String>,
+    val scenarioResolved: Boolean
+)
+
+// --- AI Kindness Card Studio Models ---
+
+enum class KindnessCardVibe(val label: String, val description: String) {
+    CHEER_UP("Cheer Up a Friend", "Warm support for someone having a rough day"),
+    STAND_UP("Stand Up Kindly", "Let a classmate know you have their back"),
+    SAY_SORRY("Make Things Right", "Sincere, gentle apology to repair a friendship"),
+    SELF_CALM("Calm Self-Note", "Encouraging reminder for yourself after stress")
+}
+
+enum class KindnessCardLanguage(val label: String) {
+    ENGLISH("English"),
+    HINGLISH("Hinglish"),
+    HINDI("Hindi"),
+    MARATHI("Marathi")
+}
+
+data class KindnessCard(
+    val id: String,
+    val headline: String,
+    val message: String,
+    val microAction: String,
+    val vibeLabel: String,
+    val languageLabel: String,
+    val paletteKey: String = "MINT",
+    val isOfflineFallback: Boolean = false
+)

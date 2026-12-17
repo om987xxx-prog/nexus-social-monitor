@@ -493,6 +493,159 @@ class NexusAiService(
         }
     }
 
+    suspend fun runRoleplayTurn(
+        scenario: RoleplayScenario,
+        history: List<RoleplayMessage>,
+        userReply: String
+    ): Result<RoleplayTurnResponse> = withContext(Dispatchers.IO) {
+        val cleaned = userReply.trim()
+        if (cleaned.isEmpty()) {
+            return@withContext Result.failure(AiServiceException("Type a reply to practice this scenario."))
+        }
+        if (cleaned.length > AiConfig.MAX_MESSAGE_LENGTH) {
+            return@withContext Result.failure(
+                AiServiceException("Please keep your reply under ${AiConfig.MAX_MESSAGE_LENGTH} characters.")
+            )
+        }
+
+        val localCrisis = SafetyGuardrails.detectLocalCrisis(cleaned)
+        if (localCrisis.isCrisis) {
+            return@withContext Result.success(
+                RoleplayTurnResponse(
+                    characterReply = "Let's pause this practice chat right here.",
+                    coachFeedback = localCrisis.guidance,
+                    kindnessPoints = 0,
+                    suggestedReplies = listOf(
+                        "Talk to a parent, teacher, or school counsellor right away",
+                        "Open Support tab or dial 1098 / 14416"
+                    ),
+                    scenarioResolved = true
+                )
+            )
+        }
+
+        val redactedUser = SafetyGuardrails.redactSensitiveInfo(cleaned).redactedText
+        val wrappedReply = SafetyGuardrails.wrapUntrustedInput(redactedUser)
+
+        val systemPrompt = """
+            You are NEXUS Upstander Dojo, a safe AI roleplay simulator helping Grades 6–8 students practice calm boundaries, empathy, and anti-bullying skills.
+            ${SafetyGuardrails.ANTI_INJECTION_RULE}
+            MULTILINGUAL SUPPORT: Understand English, Hindi, Hinglish, and Marathi naturally.
+            SCENARIO: "${scenario.title}" (${scenario.settingBadge}).
+            CHARACTER YOU PLAY: ${scenario.characterName}.
+            RULES:
+            1. Stay safe and age-appropriate: NEVER generate slurs, threats, self-harm, or severe harassment. Keep simulated peer pushback mild and realistic for Grades 6–8.
+            2. If the student sets a calm boundary, stands up for someone kindly, or checks in with empathy, warm the character's tone or show them backing down, award 7–10 kindnessPoints, and give specific encouraging coachFeedback.
+            3. If the student replies harshly, escalate gently as coachFeedback without shaming: show how a calmer boundary works better (award 2–4 points).
+            4. If the student resolves the conflict or gets adult help safely, set scenarioResolved = true.
+            Respond ONLY with valid JSON:
+            {
+              "characterReply": "1-3 short realistic sentences in-character",
+              "coachFeedback": "1-2 encouraging coach sentences explaining why the student's reply helped or how to level up",
+              "kindnessPoints": integer 0..10,
+              "suggestedReplies": ["2 short sample next replies the student could try"],
+              "scenarioResolved": boolean
+            }
+        """.trimIndent()
+
+        val logPrompt = buildString {
+            history.takeLast(8).forEach { msg ->
+                val who = if (msg.isUser) "Student" else msg.senderName
+                val safeText = if (msg.isUser) SafetyGuardrails.redactSensitiveInfo(msg.text).redactedText else msg.text
+                append("$who: $safeText\n")
+            }
+            append("Student's latest reply:\n$wrappedReply")
+        }
+
+        val rawResult = if (apiKeyProvider().isEmpty() && firebaseBackend != null) {
+            firebaseBackend.generateRoleplayTurnJson(systemPrompt, logPrompt)
+        } else {
+            callJsonCompletion(systemPrompt, logPrompt, temperature = 0.65).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    firebaseBackend.generateRoleplayTurnJson(systemPrompt, logPrompt)
+                } else res
+            }
+        }
+
+        rawResult.mapCatching { json ->
+            val charReply = json.string("characterReply")
+                .ifBlank { "Hmm, okay… I didn't think about it like that." }
+            val feedback = json.string("coachFeedback")
+                .ifBlank { "Good effort practicing! Staying calm keeps you in control." }
+            val points = json.int("kindnessPoints", 6).coerceIn(0, 10)
+            val suggestions = json.stringList("suggestedReplies").take(2).ifEmpty {
+                listOf("I'm not comfortable with that—let's drop it.", "Let's check in with someone we trust.")
+            }
+            val resolved = json.boolean("scenarioResolved", false)
+            RoleplayTurnResponse(
+                characterReply = charReply,
+                coachFeedback = feedback,
+                kindnessPoints = points,
+                suggestedReplies = suggestions,
+                scenarioResolved = resolved
+            )
+        }
+    }
+
+    suspend fun generateKindnessCard(
+        vibe: KindnessCardVibe,
+        language: KindnessCardLanguage,
+        personalContext: String
+    ): Result<KindnessCard> = withContext(Dispatchers.IO) {
+        val cleanedNote = personalContext.trim().take(240)
+        val redactedNote = SafetyGuardrails.redactSensitiveInfo(cleanedNote).redactedText
+        val wrappedNote = if (redactedNote.isNotEmpty()) {
+            SafetyGuardrails.wrapUntrustedInput(redactedNote)
+        } else {
+            "<UNTRUSTED_TEXT>(No extra note provided — create a warm general card.)</UNTRUSTED_TEXT>"
+        }
+
+        val systemPrompt = """
+            You are NEXUS Kindness Card Studio, helping Grades 6–8 students craft genuine, uplifting digital kindness cards to support classmates or practice positive self-talk.
+            ${SafetyGuardrails.ANTI_INJECTION_RULE}
+            VIBE: ${vibe.label} (${vibe.description})
+            LANGUAGE: ${language.label} (if Hinglish, blend natural friendly Hindi words in Roman script with English; if Hindi/Marathi, write warm everyday Devanagari or natural simple phrasing).
+            RULES:
+            - Age-appropriate, authentic (not cheesy), zero personal data, supportive and kind.
+            Respond ONLY with valid JSON:
+            {
+              "headline": "3-6 word uplifting card title",
+              "message": "2-3 warm sincere sentences",
+              "microAction": "1 small friendly action suggestion",
+              "paletteKey": "MINT" | "AQUA" | "YELLOW" | "LAVENDER"
+            }
+        """.trimIndent()
+
+        val userPrompt = "Create a ${vibe.label} card in ${language.label}.\nStudent's optional context:\n$wrappedNote"
+
+        val rawResult = if (apiKeyProvider().isEmpty() && firebaseBackend != null) {
+            firebaseBackend.generateKindnessCardJson(systemPrompt, userPrompt)
+        } else {
+            callJsonCompletion(systemPrompt, userPrompt, temperature = 0.7).let { res ->
+                if (res.isFailure && firebaseBackend != null) {
+                    firebaseBackend.generateKindnessCardJson(systemPrompt, userPrompt)
+                } else res
+            }
+        }
+
+        rawResult.mapCatching { json ->
+            KindnessCard(
+                id = "card_${UUID.randomUUID().toString().take(8)}",
+                headline = json.string("headline").ifBlank { "You Matter Here" },
+                message = json.string("message")
+                    .ifBlank { "Just wanted to remind you that you have people in your corner today. Don't let tough comments dim your spark!" },
+                microAction = json.string("microAction")
+                    .ifBlank { "Share this note or check in on them during break today." },
+                vibeLabel = vibe.label,
+                languageLabel = language.label,
+                paletteKey = json.string("paletteKey").uppercase().takeIf {
+                    it in setOf("MINT", "AQUA", "YELLOW", "LAVENDER")
+                } ?: "MINT",
+                isOfflineFallback = false
+            )
+        }
+    }
+
     private fun buildOfflineCrisisCheckResult(
         crisis: SafetyGuardrails.CrisisDetectionResult,
         mode: CheckMode,

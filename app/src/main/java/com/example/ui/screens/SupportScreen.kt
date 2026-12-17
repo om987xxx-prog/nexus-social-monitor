@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
@@ -78,6 +79,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ai.ChatMessage
+import com.example.ai.KindnessCard
+import com.example.ai.KindnessCardLanguage
+import com.example.ai.KindnessCardVibe
 import com.example.ai.SafetyGuardrails
 import com.example.data.OfflineLearningBank
 import com.example.ui.theme.SparkAquaCard
@@ -103,12 +107,22 @@ fun SupportScreen(
     chatLoading: Boolean,
     chatError: String?,
     showCrisisBanner: Boolean,
+    kindnessVibe: KindnessCardVibe = KindnessCardVibe.CHEER_UP,
+    kindnessLanguage: KindnessCardLanguage = KindnessCardLanguage.ENGLISH,
+    kindnessNoteInput: String = "",
+    generatedKindnessCard: KindnessCard? = null,
+    kindnessCardLoading: Boolean = false,
+    kindnessCardError: String? = null,
     onSelectPanel: (SupportPanel) -> Unit,
     onCycleEncouragement: () -> Unit,
     onChatInputChange: (String) -> Unit,
     onSendChat: (String?) -> Unit,
     onRetryChat: () -> Unit,
     onNewConversation: () -> Unit,
+    onSelectKindnessVibe: (KindnessCardVibe) -> Unit = {},
+    onSelectKindnessLanguage: (KindnessCardLanguage) -> Unit = {},
+    onKindnessNoteChange: (String) -> Unit = {},
+    onGenerateKindnessCard: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     if (panel != SupportPanel.HOME) {
@@ -123,6 +137,7 @@ fun SupportScreen(
             onOpenChat = { onSelectPanel(SupportPanel.CHAT) },
             onOpenBreathing = { onSelectPanel(SupportPanel.BREATHING) },
             onOpenTrustedAdult = { onSelectPanel(SupportPanel.TRUSTED_ADULT) },
+            onOpenKindnessCard = { onSelectPanel(SupportPanel.KINDNESS_CARD) },
             onCycleEncouragement = onCycleEncouragement,
             onQuickChatPrompt = { prompt ->
                 onSendChat(prompt)
@@ -154,6 +169,21 @@ fun SupportScreen(
             onBack = { onSelectPanel(SupportPanel.HOME) },
             modifier = modifier
         )
+
+        SupportPanel.KINDNESS_CARD -> KindnessCardStudioView(
+            selectedVibe = kindnessVibe,
+            selectedLanguage = kindnessLanguage,
+            noteInput = kindnessNoteInput,
+            generatedCard = generatedKindnessCard,
+            isLoading = kindnessCardLoading,
+            error = kindnessCardError,
+            onBack = { onSelectPanel(SupportPanel.HOME) },
+            onSelectVibe = onSelectKindnessVibe,
+            onSelectLanguage = onSelectKindnessLanguage,
+            onNoteChange = onKindnessNoteChange,
+            onGenerateCard = onGenerateKindnessCard,
+            modifier = modifier
+        )
     }
 }
 
@@ -164,6 +194,7 @@ private fun SupportHomeView(
     onOpenChat: () -> Unit,
     onOpenBreathing: () -> Unit,
     onOpenTrustedAdult: () -> Unit,
+    onOpenKindnessCard: () -> Unit,
     onCycleEncouragement: () -> Unit,
     onQuickChatPrompt: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -268,6 +299,38 @@ private fun SupportHomeView(
                     text = "Talk To Someone I Trust",
                     style = MaterialTheme.typography.titleMedium.copy(
                         color = SparkInk,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                )
+            }
+        }
+
+        // Lavender pill button: AI Kindness Card Studio
+        Surface(
+            color = Color(0xFFEBE4FF),
+            shape = RoundedCornerShape(50),
+            onClick = onOpenKindnessCard,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(54.dp)
+                .testTag("support_kindness_card_button")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.AutoAwesome,
+                    contentDescription = null,
+                    tint = SparkHeaderNavy,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "AI Kindness Card Studio",
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        color = SparkHeaderNavy,
                         fontWeight = FontWeight.Bold,
                         fontSize = 16.sp
                     )

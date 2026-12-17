@@ -580,4 +580,90 @@ object OfflineLearningBank {
         "Asking a trusted adult for help is a sign of strength, not weakness.",
         "Real friends respect your boundaries and never make you keep unsafe secrets."
     )
+
+    val roleplayScenarios: List<com.example.ai.RoleplayScenario> = listOf(
+        com.example.ai.RoleplayScenario(
+            id = "rp_group_exclude",
+            title = "Excluded From Class Chat",
+            settingBadge = "School Group Chat",
+            characterName = "Rohan (Classmate)",
+            introPrompt = "Hey, everyone made a new study group without Ananya because she asked too many doubts lol 😂 Don't add her okay?",
+            starterReplies = listOf(
+                "Actually, excluding someone isn't fair—let's include her so everyone gets notes.",
+                "She's just trying to learn like the rest of us. I'll send her the link."
+            )
+        ),
+        com.example.ai.RoleplayScenario(
+            id = "rp_gaming_hinglish",
+            title = "Hinglish Trash-Talk in Squad",
+            settingBadge = "Gaming Lobby",
+            characterName = "Kabir (Teammate)",
+            introPrompt = "Arre noob!! Tumhari wajah se match haar gaye, kitna useless khelta hai yaar 😡",
+            starterReplies = listOf(
+                "I'm trying my best—yelling won't help us win. Let's focus on the next round.",
+                "Please keep the mic respectful, or I'll mute and take a break."
+            )
+        ),
+        com.example.ai.RoleplayScenario(
+            id = "rp_stranger_dm",
+            title = "Unknown DM Asking Details",
+            settingBadge = "Social DM",
+            characterName = "FreeCoins_2026",
+            introPrompt = "Congrats! You won a school gaming giveaway 🎉 Just send your phone number and school name so I can DM the prize code!",
+            starterReplies = listOf(
+                "No thanks—I don't share personal info or phone numbers online.",
+                "Blocking this account and showing my parents."
+            )
+        ),
+        com.example.ai.RoleplayScenario(
+            id = "rp_friend_support",
+            title = "Check On an Upset Friend",
+            settingBadge = "After Mean Comment",
+            characterName = "Meera (Friend)",
+            introPrompt = "Someone wrote super mean things on my dance reel today… maybe I should just delete everything and quit 😔",
+            starterReplies = listOf(
+                "Their mean comment says zero about your talent. Are you okay? I'm here to listen.",
+                "Let's report that comment together and talk to a parent or teacher if it keeps going."
+            )
+        )
+    )
+
+    fun fallbackKindnessCard(
+        vibe: com.example.ai.KindnessCardVibe,
+        language: com.example.ai.KindnessCardLanguage
+    ): com.example.ai.KindnessCard {
+        val (headline, msg) = when (vibe) {
+            com.example.ai.KindnessCardVibe.CHEER_UP -> when (language) {
+                com.example.ai.KindnessCardLanguage.HINGLISH ->
+                    "Chhota Sa Smile Check" to "Yaar, ek bura din ya rude comment tumhari value kam nahi karta. Main hoon na — jab baat karni ho batana!"
+                com.example.ai.KindnessCardLanguage.HINDI ->
+                    "आप अकेले नहीं हैं" to "किसी एक बुरी बात से आपकी काबिलियत कम नहीं होती। थोड़ा आराम करें, मैं हमेशा आपके साथ हूँ।"
+                com.example.ai.KindnessCardLanguage.MARATHI ->
+                    "तू एकटा/एकटी नाहीस" to "एखाद्या वाईट कमेंटमुळे तुझं टॅलेंट कमी होत नाही. स्वतःची काळजी घे, आपण बोलूया!"
+                com.example.ai.KindnessCardLanguage.ENGLISH ->
+                    "You Have People In Your Corner" to "One rough day or unkind comment never defines who you are. Take a deep breath—I'm glad you're my friend!"
+            }
+            com.example.ai.KindnessCardVibe.STAND_UP ->
+                "I've Got Your Back" to "What happened in that chat wasn't fair to you. You deserve kindness and respect—let's stick together."
+            com.example.ai.KindnessCardVibe.SAY_SORRY ->
+                "Reset & Make It Right" to "I'm really sorry for what I said earlier when I was frustrated. You matter to me, and I want to talk calmly."
+            com.example.ai.KindnessCardVibe.SELF_CALM ->
+                "Pause, Breathe, Protect Peace" to "I don't have to argue with unkind screens. My peace matters, and asking a trusted adult for help is always okay."
+        }
+        return com.example.ai.KindnessCard(
+            id = "offline_card_${vibe.name.lowercase()}",
+            headline = headline,
+            message = msg,
+            microAction = "Send this note or read it aloud to brighten someone's day.",
+            vibeLabel = vibe.label,
+            languageLabel = language.label,
+            paletteKey = when (vibe) {
+                com.example.ai.KindnessCardVibe.CHEER_UP -> "YELLOW"
+                com.example.ai.KindnessCardVibe.STAND_UP -> "MINT"
+                com.example.ai.KindnessCardVibe.SAY_SORRY -> "AQUA"
+                com.example.ai.KindnessCardVibe.SELF_CALM -> "LAVENDER"
+            },
+            isOfflineFallback = true
+        )
+    }
 }

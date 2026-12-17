@@ -111,6 +111,25 @@ class NexusAiFirebaseBackend {
         )
     )
 
+    private val roleplaySchema = Schema.obj(
+        properties = mapOf(
+            "characterReply" to Schema.string("Age-safe in-character response from the peer/friend (1-3 short sentences, never abusive or explicit)."),
+            "coachFeedback" to Schema.string("Encouraging 1-2 sentence Upstander Coach note explaining what the student did well or could improve."),
+            "kindnessPoints" to Schema.integer("Points awarded from 0 to 10 based on empathy, calm boundary setting, and safety."),
+            "suggestedReplies" to Schema.array(Schema.string(), "Exactly 2 helpful, age-appropriate next reply ideas for the student."),
+            "scenarioResolved" to Schema.boolean("True if the situation has reached a healthy, safe resolution or boundary.")
+        )
+    )
+
+    private val kindnessCardSchema = Schema.obj(
+        properties = mapOf(
+            "headline" to Schema.string("Short uplifting card headline (3-6 words)."),
+            "message" to Schema.string("Warm, sincere, age-appropriate 2-3 sentence note in the requested language."),
+            "microAction" to Schema.string("One tiny kind next step (e.g., send with a smile or sit together at lunch)."),
+            "paletteKey" to Schema.enumeration(listOf("MINT", "AQUA", "YELLOW", "LAVENDER"))
+        )
+    )
+
     private fun createModel(
         modelName: String,
         level: ThinkingLevel,
@@ -143,6 +162,12 @@ class NexusAiFirebaseBackend {
 
     private val primaryQuizModel by lazy { createModel("gemini-4-hydrogen", ThinkingLevel.LOW, quizSchema, 0.7f) }
     private val fallbackQuizModel by lazy { createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, quizSchema, 0.7f) }
+
+    private val primaryRoleplayModel by lazy { createModel("gemini-4-hydrogen", ThinkingLevel.LOW, roleplaySchema, 0.65f) }
+    private val fallbackRoleplayModel by lazy { createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, roleplaySchema, 0.65f) }
+
+    private val primaryCardModel by lazy { createModel("gemini-4-hydrogen", ThinkingLevel.LOW, kindnessCardSchema, 0.7f) }
+    private val fallbackCardModel by lazy { createModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, kindnessCardSchema, 0.7f) }
 
     suspend fun generateCheckJson(
         systemPrompt: String,
@@ -213,6 +238,24 @@ class NexusAiFirebaseBackend {
     ): Result<Map<String, Any?>> = executeTextSchema(
         primary = primaryQuizModel,
         fallback = fallbackQuizModel,
+        promptText = "$systemPrompt\n\n$userPrompt"
+    )
+
+    suspend fun generateRoleplayTurnJson(
+        systemPrompt: String,
+        conversationLog: String
+    ): Result<Map<String, Any?>> = executeTextSchema(
+        primary = primaryRoleplayModel,
+        fallback = fallbackRoleplayModel,
+        promptText = "$systemPrompt\n\n$conversationLog"
+    )
+
+    suspend fun generateKindnessCardJson(
+        systemPrompt: String,
+        userPrompt: String
+    ): Result<Map<String, Any?>> = executeTextSchema(
+        primary = primaryCardModel,
+        fallback = fallbackCardModel,
         promptText = "$systemPrompt\n\n$userPrompt"
     )
 

@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -19,18 +22,26 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.ai.AiConfig
+import com.example.ai.SafetyBenchmarkReport
+import com.example.ai.SafetyBenchmarkRunner
 import com.example.ui.theme.SparkDangerText
 import com.example.ui.theme.SparkHeaderNavy
 import com.example.ui.theme.SparkInk
+import com.example.ui.theme.SparkMintCard
 import com.example.ui.theme.SparkMutedInk
 import com.example.ui.theme.SparkTealPrimary
 
@@ -122,6 +133,8 @@ fun PrivacyAndClearSheet(
     onDismiss: () -> Unit,
     onClearAll: () -> Unit
 ) {
+    var benchmarkReport by remember { mutableStateOf<SafetyBenchmarkReport?>(null) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
@@ -129,6 +142,7 @@ fun PrivacyAndClearSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -163,6 +177,61 @@ fun PrivacyAndClearSheet(
                 text = "AI permission status: ${if (aiConsentGranted) "Allowed (you can reset below)" else "Not granted yet"}",
                 style = MaterialTheme.typography.labelMedium.copy(color = SparkMutedInk)
             )
+
+            // Live 50-scenario multilingual guardrail accuracy check (great for Techfest live demos)
+            OutlinedButton(
+                onClick = { benchmarkReport = SafetyBenchmarkRunner.runAll50Checks() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .testTag("run_safety_benchmark_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.VerifiedUser,
+                    contentDescription = null,
+                    tint = SparkTealPrimary
+                )
+                Text(
+                    text = if (benchmarkReport == null) {
+                        "  Run 50-Case Safety Benchmark (Live)"
+                    } else {
+                        "  Re-run 50-Case Benchmark"
+                    },
+                    color = SparkTealPrimary,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            benchmarkReport?.let { report ->
+                Surface(
+                    color = SparkMintCard,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("safety_benchmark_result")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "Guardrail Accuracy: ${report.passedCases}/${report.totalCases} (${report.overallAccuracyPct}%) in ${report.durationMs}ms",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                color = SparkHeaderNavy,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        )
+                        Text(
+                            text = "• Crisis catch (EN/HI/MR): ${report.crisisCatchRatePct}% · Prompt-injection defense: ${report.injectionCatchRatePct}%",
+                            style = MaterialTheme.typography.bodySmall.copy(color = SparkInk)
+                        )
+                        Text(
+                            text = "• PII masking: ${report.piiMaskRatePct}% · Benign precision: ${report.benignPassRatePct}%",
+                            style = MaterialTheme.typography.bodySmall.copy(color = SparkInk)
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.height(4.dp))
 
